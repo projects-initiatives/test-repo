@@ -1,0 +1,19 @@
+# Java / Maven
+target/
+*.class
+# Frontend / Node.js
+node_modules/
+dist/
+# Local run artifacts
+logs/
+.pids/
+*.log
+# Environment
+.env
+.env.*
+!.env.example
+# IDE
+.idea/
+*.iml
+# Os
+.DS_Store
