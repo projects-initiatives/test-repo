@@ -1,0 +1,32 @@
+:root {
+  --hm-font-sans: 'IBM Plex Sans', Arial, sans-serif;
+  --hm-text-primary: #161616;
+  --hm-text-secondary: #525252;
+  --hm-border-subtle: #e0e0e0;
+  --hm-border-strong: #8d8d8d;
+  --hm-layer-bg: #f4f4f4;
+  --hm-layer-surface: #ffffff;
+  --hm-accent-blue: #0f62fe;
+  --hm-selected-bg: #e8f0ff;
+  --hm-status-green: #198038;
+  --hm-status-amber: #f1c21b;
+  --hm-status-amber-text: #8a6d00;
+  --hm-status-amber-bg: #fff8e1;
+  --hm-status-red: #da1e28;
+  --hm-status-red-bg: #fff1f1;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background-color: var(--hm-layer-bg);
+  color: var(--hm-text-primary);
+  font-family: var(--hm-font-sans);
+  font-size: 14px;
+  line-height: 1.4;
+}
