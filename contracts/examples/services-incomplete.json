@@ -1,0 +1,139 @@
+{
+  "scope": {
+    "healthType": "all",
+    "criticality": "all"
+  },
+  "services": [
+    {
+      "id": "flight-service",
+      "name": "Flight Service",
+      "baseUrl": "http://localhost:8081",
+      "intervalSeconds": 10,
+      "status": null,
+      "reason": "Missing chaos_active_faults sample leaves status unknown despite the flight_api_errors_total amber breach.",
+      "lastCheckedAt": "2026-12-16T15:00:00Z",
+      "lastEvaluatedAt": "2026-12-16T15:00:00Z",
+      "healthChecks": [
+        {
+          "type": "STARTUP",
+          "endpoint": "/q/health/started",
+          "outcome": "UP",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 25,
+          "error": null,
+          "includedInScope": true
+        },
+        {
+          "type": "READINESS",
+          "endpoint": "/q/health/ready",
+          "outcome": "UP",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 25,
+          "error": null,
+          "includedInScope": true
+        },
+        {
+          "type": "LIVENESS",
+          "endpoint": "/q/health/live",
+          "outcome": "UP",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 25,
+          "error": null,
+          "includedInScope": true
+        }
+      ],
+      "metrics": [
+        {
+          "id": "flight-errors",
+          "name": "flight_api_errors_total",
+          "endpoint": "/q/metrics",
+          "type": "COUNTER",
+          "value": 12.0,
+          "unit": "errors",
+          "criticality": "AMBER",
+          "thresholds": [
+            {
+              "operator": ">=",
+              "value": 10.0
+            }
+          ],
+          "result": "AMBER",
+          "sampledAt": "2026-12-16T15:00:00Z",
+          "durationMs": 21,
+          "error": null,
+          "includedInScope": true
+        },
+        {
+          "id": "active-faults",
+          "name": "chaos_active_faults",
+          "endpoint": "/q/metrics",
+          "type": "GAUGE",
+          "value": null,
+          "unit": "faults",
+          "criticality": "RED",
+          "thresholds": [
+            {
+              "operator": ">=",
+              "value": 1.0
+            }
+          ],
+          "result": "ERROR",
+          "sampledAt": "2026-12-16T15:00:00Z",
+          "durationMs": 21,
+          "error": {
+            "category": "METRIC_NOT_FOUND",
+            "message": "No matching sample."
+          },
+          "includedInScope": true
+        }
+      ]
+    },
+    {
+      "id": "example-unreachable",
+      "name": "Example Unreachable Service",
+      "baseUrl": "http://localhost:8099",
+      "intervalSeconds": 30,
+      "status": null,
+      "reason": "Waiting for the first poll.",
+      "lastCheckedAt": null,
+      "lastEvaluatedAt": null,
+      "healthChecks": [
+        {
+          "type": "READINESS",
+          "endpoint": "/q/health/ready",
+          "outcome": "PENDING",
+          "httpStatus": null,
+          "checkedAt": null,
+          "durationMs": null,
+          "error": null,
+          "includedInScope": true
+        }
+      ],
+      "metrics": [
+        {
+          "id": "active-faults",
+          "name": "chaos_active_faults",
+          "endpoint": "/q/metrics",
+          "type": "GAUGE",
+          "value": null,
+          "unit": null,
+          "criticality": "RED",
+          "thresholds": [
+            {
+              "operator": ">=",
+              "value": 1.0
+            }
+          ],
+          "result": "PENDING",
+          "sampledAt": null,
+          "durationMs": null,
+          "error": null,
+          "includedInScope": true
+        }
+      ]
+    }
+  ]
+}
