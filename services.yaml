@@ -1,0 +1,44 @@
+monitor:
+  defaultInterval: 30s
+
+  services:
+    - id: flight-service
+      name: Flight Service
+      baseUrl: http://localhost
+      port: 8081
+      interval: 10s
+
+      connection:
+        timeout: 5s
+        tlsVerify: true
+
+      healthEndpoints:
+        - type: startup
+          path: /q/health/started
+
+        - type: readiness
+          path: /q/health/ready
+
+        - type: liveness
+          path: /q/health/live
+
+      metrics:
+        - id: flight-errors
+          name: flight_api_errors_total
+          unit: errors
+          endpoint: /q/metrics
+          type: Counter
+          criticality: amber
+          thresholds:
+            - operator: ">="
+              value: 10
+
+        - id: active-faults
+          name: chaos_active_faults
+          unit: faults
+          endpoint: /q/metrics
+          type: Gauge
+          criticality: red
+          thresholds:
+            - operator: ">="
+              value: 1

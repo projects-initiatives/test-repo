@@ -1,4 +1,4 @@
-package org.healthmonitor.resources;
+package org.healthmonitor.api.resources;
 
 
 import jakarta.ws.rs.GET;

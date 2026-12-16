@@ -1,0 +1,160 @@
+openapi: 3.0.3
+info:
+  title: Health Monitor API
+  version: 1.0.0
+  description: Contract for the Lit frontend. All keys listed as required remain present even when null. All timestamps are UTC (Z).
+paths:
+  /api/v1/services:
+    get:
+      operationId: getServices
+      summary: Get all configured services and their latest details
+      description: |
+        Read all configured services and all their signals without starting a poll.
+        Only included signals affect status and reason. Health type selects checks
+        and criticality selects metrics independently. Filtering preserves timestamps.
+        Omitted filters default independently to all. Values are case-sensitive.
+        Empty, repeated or unknown values and unknown query keys produce 400.
+        A target failure is part of a 200 response. Zero services yields an empty array.
+        Before polling, return configured signals as PENDING with null attempt data.
+      parameters:
+        - name: healthType
+          in: query
+          schema:
+            $ref: '#/components/schemas/HealthScope'
+        - name: criticality
+          in: query
+          schema:
+            $ref: '#/components/schemas/CriticalityScope'
+      responses:
+        '200':
+          description: Snapshot (also when monitored services fail or no services are configured)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServicesResponse'
+        '400':
+          description: Invalid query parameter or value
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+        '500':
+          description: Internal failure while serving the request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiError'
+components:
+  schemas:
+    HealthScope:
+      type: string
+      enum: [all, startup, readiness, liveness]
+      default: all
+    CriticalityScope:
+      type: string
+      enum: [all, amber, red]
+      default: all
+    Scope:
+      type: object
+      required: [healthType, criticality]
+      properties:
+        healthType: {$ref: '#/components/schemas/HealthScope'}
+        criticality: {$ref: '#/components/schemas/CriticalityScope'}
+    ServicesResponse:
+      type: object
+      required: [scope, services]
+      properties:
+        scope: {$ref: '#/components/schemas/Scope'}
+        services:
+          type: array
+          items: {$ref: '#/components/schemas/ServiceSnapshot'}
+    ServiceSnapshot:
+      type: object
+      required: [id, name, baseUrl, intervalSeconds, status, reason, lastCheckedAt, lastEvaluatedAt, healthChecks, metrics]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        baseUrl:
+          type: string
+          description: Effective service URL including configured port, with no credentials or secrets.
+        intervalSeconds: {type: integer, format: int64, minimum: 1}
+        status:
+          type: string
+          nullable: true
+          enum: [GREEN, AMBER, RED, null]
+          description: |
+            First matching rule for included signals wins. DOWN or ERROR health
+            or a RED breach gives RED. No signals, any PENDING or metric ERROR
+            gives null. An AMBER breach gives AMBER. Otherwise GREEN.
+        reason: {type: string, description: Safe explanation of the scoped aggregate status. Explicitly identify contributing failed endpoints and red metrics.}
+        lastCheckedAt: {type: string, format: date-time, nullable: true, description: Completion of the latest polling cycle for this service.}
+        lastEvaluatedAt: {type: string, format: date-time, nullable: true, description: Latest scheduled evaluation time. Null before the first evaluation. Unchanged by GET.}
+        healthChecks:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/HealthCheckResult'}
+        metrics:
+          type: array
+          items: {$ref: '#/components/schemas/MetricResult'}
+    HealthCheckResult:
+      type: object
+      required: [type, endpoint, outcome, httpStatus, checkedAt, durationMs, error, includedInScope]
+      properties:
+        type: {type: string, enum: [STARTUP, READINESS, LIVENESS]}
+        endpoint: {type: string, description: Safe endpoint path or URL, without secrets.}
+        outcome:
+          type: string
+          enum: [UP, DOWN, ERROR, PENDING]
+          description: |
+            A valid DOWN response (including HTTP 503) is DOWN. Failed calls
+            are ERROR with an error object. PENDING has null httpStatus,
+            checkedAt and durationMs. Only ERROR has a non-null error.
+        httpStatus: {type: integer, format: int32, nullable: true, minimum: 100, maximum: 599, description: Null only if no HTTP response was received.}
+        checkedAt: {type: string, format: date-time, nullable: true, description: Time of the latest attempt including failures.}
+        durationMs: {type: integer, format: int64, minimum: 0, nullable: true, description: Null only before the first attempt.}
+        error: {$ref: '#/components/schemas/CheckError'}
+        includedInScope: {type: boolean, description: Derived for this request from the corresponding scope filter.}
+    MetricResult:
+      description: |
+        PENDING has null sampledAt and durationMs. ERROR requires a diagnostic.
+        Only ERROR has a non-null error. PENDING and ERROR have null value.
+        Otherwise compare the absolute sample to every threshold. Any match
+        yields the configured criticality, otherwise OK, even outside scope.
+      type: object
+      required: [id, name, endpoint, type, value, unit, criticality, thresholds, result, sampledAt, durationMs, error, includedInScope]
+      properties:
+        id: {type: string, description: Stable identifier for a configured watched metric within its service.}
+        name: {type: string}
+        endpoint: {type: string, description: Safe endpoint path or URL, without secrets.}
+        type: {type: string, enum: [COUNTER, GAUGE]}
+        value: {type: number, format: double, nullable: true, description: Latest finite sampled value; null when missing or failed.}
+        unit: {type: string, nullable: true}
+        criticality: {type: string, enum: [AMBER, RED]}
+        thresholds:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/Threshold'}
+        result: {type: string, enum: [OK, AMBER, RED, ERROR, PENDING]}
+        sampledAt: {type: string, format: date-time, nullable: true, description: Time of the latest sampling attempt.}
+        durationMs: {type: integer, format: int64, minimum: 0, nullable: true, description: Null only before the first attempt.}
+        error: {$ref: '#/components/schemas/CheckError'}
+        includedInScope: {type: boolean, description: Derived for this request from the corresponding scope filter.}
+    Threshold:
+      type: object
+      required: [operator, value]
+      properties:
+        operator: {type: string, enum: ['>', '>=', '<', '<=']}
+        value: {type: number, format: double}
+    CheckError:
+      description: METRIC_NOT_FOUND and AMBIGUOUS_METRIC apply only to metrics.
+      type: object
+      nullable: true
+      required: [category, message]
+      properties:
+        category: {type: string, enum: [UNREACHABLE, TIMEOUT, INVALID_RESPONSE, HTTP_ERROR, METRIC_NOT_FOUND, AMBIGUOUS_METRIC]}
+        message: {type: string, description: Safe diagnostic without credentials or secret values.}
+    ApiError:
+      type: object
+      required: [message]
+      properties:
+        message: {type: string, description: Safe diagnostic without credentials or internal exceptions.}
