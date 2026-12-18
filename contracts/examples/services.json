@@ -1,0 +1,118 @@
+{
+  "scope": {
+    "healthType": "all",
+    "criticality": "all"
+  },
+  "services": [
+    {
+      "id": "flight-service",
+      "name": "Flight Service",
+      "baseUrl": "http://localhost:8081",
+      "intervalSeconds": 10,
+      "status": "AMBER",
+      "reason": "flight_api_errors_total breached its amber threshold.",
+      "lastCheckedAt": "2026-12-16T15:00:00Z",
+      "lastEvaluatedAt": "2026-12-16T15:00:00Z",
+      "healthChecks": [
+        {
+          "type": "STARTUP",
+          "endpoint": "/q/health/started",
+          "outcome": "UP",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 25,
+          "error": null,
+          "includedInScope": true
+        },
+        {
+          "type": "READINESS",
+          "endpoint": "/q/health/ready",
+          "outcome": "UP",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 25,
+          "error": null,
+          "includedInScope": true
+        },
+        {
+          "type": "LIVENESS",
+          "endpoint": "/q/health/live",
+          "outcome": "UP",
+          "httpStatus": 200,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 25,
+          "error": null,
+          "includedInScope": true
+        }
+      ],
+      "metrics": [
+        {
+          "id": "flight-errors",
+          "name": "flight_api_errors_total",
+          "endpoint": "/q/metrics",
+          "type": "COUNTER",
+          "value": 12.0,
+          "unit": "errors",
+          "criticality": "AMBER",
+          "thresholds": [
+            {
+              "operator": ">=",
+              "value": 10.0
+            }
+          ],
+          "result": "AMBER",
+          "sampledAt": "2026-12-16T15:00:00Z",
+          "durationMs": 21,
+          "error": null,
+          "includedInScope": true
+        },
+        {
+          "id": "active-faults",
+          "name": "chaos_active_faults",
+          "endpoint": "/q/metrics",
+          "type": "GAUGE",
+          "value": 0.0,
+          "unit": "faults",
+          "criticality": "RED",
+          "thresholds": [
+            {
+              "operator": ">=",
+              "value": 1.0
+            }
+          ],
+          "result": "OK",
+          "sampledAt": "2026-12-16T15:00:00Z",
+          "durationMs": 21,
+          "error": null,
+          "includedInScope": true
+        }
+      ]
+    },
+    {
+      "id": "example-unreachable",
+      "name": "Example Unreachable Service",
+      "baseUrl": "http://localhost:8099",
+      "intervalSeconds": 30,
+      "status": "RED",
+      "reason": "Readiness endpoint /q/health/ready timed out.",
+      "lastCheckedAt": "2026-12-16T15:00:00Z",
+      "lastEvaluatedAt": "2026-12-16T15:00:00Z",
+      "healthChecks": [
+        {
+          "type": "READINESS",
+          "endpoint": "/q/health/ready",
+          "outcome": "ERROR",
+          "httpStatus": null,
+          "checkedAt": "2026-12-16T15:00:00Z",
+          "durationMs": 5000,
+          "error": {
+            "category": "TIMEOUT",
+            "message": "Request timed out."
+          },
+          "includedInScope": true
+        }
+      ],
+      "metrics": []
+    }
+  ]
+}

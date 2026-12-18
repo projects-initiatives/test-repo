@@ -1,0 +1,7 @@
+{
+  "scope": {
+    "healthType": "all",
+    "criticality": "all"
+  },
+  "services": []
+}
