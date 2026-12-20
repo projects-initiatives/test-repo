@@ -56,6 +56,12 @@
             <artifactId>quarkus-config-yaml</artifactId>
         </dependency>
 
+        <!-- Monitoring reads and validates the separate operator YAML document. -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
+
         <!-- Configuration validation -->
         <dependency>
             <groupId>io.quarkus</groupId>
