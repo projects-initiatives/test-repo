@@ -6,7 +6,7 @@
  * backend REST contract remain isolated in `src/api/monitor-api.ts`.
  */
 
-export type ServiceStatus = 'GREEN' | 'AMBER' | 'RED';
+export type ServiceStatus = 'GREEN' | 'AMBER' | 'RED' | null;
 
 export type HealthCheckType = 'startup' | 'readiness' | 'liveness';
 
@@ -19,6 +19,8 @@ export type MetricCriticalityFilter = 'all' | MetricCriticality;
 export type HealthCheckOutcome =
   | 'UP'
   | 'DOWN'
+  | 'ERROR'
+  | 'PENDING'
   | 'UNREACHABLE'
   | 'TIMED_OUT'
   | 'INVALID_RESPONSE';
@@ -27,7 +29,7 @@ export type MetricType = 'Counter' | 'Gauge';
 
 export type ThresholdOperator = '>=' | '>' | '<=' | '<';
 
-export type MetricEvaluationState = 'OK' | 'AMBER' | 'RED';
+export type MetricEvaluationState = 'OK' | 'AMBER' | 'RED' | 'PENDING' | 'ERROR';
 
 export interface MonitorFilters {
   healthCheckType: HealthCheckFilter;
@@ -43,7 +45,9 @@ export interface HealthCheckResult {
   type: HealthCheckType;
   endpoint: string;
   outcome: HealthCheckOutcome;
-  lastCheckedAt: string;
+  httpStatus?: number | null;
+  includedInScope: boolean;
+  lastCheckedAt: string | null;
   durationMs: number | null;
   error: string | null;
 }
@@ -63,10 +67,13 @@ export interface WatchedMetricResult {
   value: number | null;
   unit: string | null;
   formattedValue?: string;
-  threshold: MetricThreshold;
+  thresholds: MetricThreshold[];
+  id?: string;
+  includedInScope: boolean;
+  durationMs?: number | null;
   criticality: MetricCriticality;
   state: MetricEvaluationState;
-  lastSampledAt: string;
+  lastSampledAt: string | null;
   error?: string | null;
 }
 
@@ -79,7 +86,8 @@ export interface MonitoredService {
   status: ServiceStatus;
   summaryReason: string;
   statusExplanation: string;
-  lastEvaluatedAt: string;
+  lastCheckedAt: string | null;
+  lastEvaluatedAt: string | null;
   healthChecks: HealthCheckResult[];
   metrics: WatchedMetricResult[];
 }

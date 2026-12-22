@@ -47,7 +47,7 @@ export function serviceList(services: MonitoredService[], selectedId: string | u
         <strong>${service.name}</strong>
         ${statusIndicator(service.status)}
         <span class="muted">${service.summaryReason}</span>
-        <span class="muted">Last checked ${timestamp(service.lastEvaluatedAt)}</span>
+        <span class="muted">Last checked ${timestamp(service.lastCheckedAt)}</span>
       </button>
       ${selected ? serviceDetails(service) : ''}
     `;

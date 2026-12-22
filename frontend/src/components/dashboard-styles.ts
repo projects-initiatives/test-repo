@@ -44,7 +44,7 @@ export const dashboardStyles = css`
   [role=alert] { margin: 16px var(--gap); background: var(--hm-status-red-bg); }
   .service {
     display: grid;
-    grid-template-columns: 1fr 104px 1.6fr auto;
+    grid-template-columns: 1fr 160px 1.6fr auto;
     gap: 12px;
     align-items: center;
     text-align: left;
@@ -59,7 +59,9 @@ export const dashboardStyles = css`
   }
   .GREEN, .OK { --ink: #14652e; --fill: #defbe6; --edge: var(--hm-status-green); }
   .AMBER { --ink: #705300; --fill: var(--hm-status-amber-bg); --edge: var(--hm-status-amber); }
-  .RED { --ink: #a2191f; --fill: var(--hm-status-red-bg); --edge: var(--hm-status-red); }
+  .UNDETERMINED, .PENDING { --ink: #393939; --fill: var(--hm-layer-bg); --edge: var(--hm-border-strong); }
+  .excluded { font-size: 12px; color: var(--hm-text-secondary); text-transform: none; }
+  .RED, .ERROR { --ink: #a2191f; --fill: var(--hm-status-red-bg); --edge: var(--hm-status-red); }
   .badge, td[class]:not(.capitalize) { color: var(--ink); font-weight: 600; }
   .badge { background: var(--fill); padding: 4px 10px; border-radius: 16px; width: fit-content; font-size: 12px; }
   .badge span { margin-right: 4px; }
@@ -76,7 +78,7 @@ export const dashboardStyles = css`
     main { margin: 0; --gap: 16px; }
     .controls { width: 100%; }
     select, .refresh { flex: 1 1 auto; }
-    .service { grid-template-columns: 1fr auto; gap: 6px; padding: 12px; }
+    .service { grid-template-columns: minmax(0, 1fr) auto; gap: 6px; padding: 12px; }
     .service .muted { grid-column: 1 / -1; }
     article { order: 0; padding-bottom: 16px; border-bottom: var(--line); }
   }

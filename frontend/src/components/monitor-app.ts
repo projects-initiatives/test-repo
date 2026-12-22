@@ -1,6 +1,6 @@
 import { LitElement, html } from 'lit';
 import { customElement, state } from 'lit/decorators.js';
-import { createMonitorApi } from '../api/monitor-api';
+import { createMonitorApi, MonitorApiError } from '../api/monitor-api';
 import { DEFAULT_MONITOR_FILTERS, type MonitorFilters, type MonitorSnapshot } from '../models/monitor';
 import { monitorHeader, serviceList } from './dashboard';
 import { dashboardStyles } from './dashboard-styles';
@@ -16,7 +16,7 @@ export class MonitorApp extends LitElement {
   @state() private filters: MonitorFilters = DEFAULT_MONITOR_FILTERS;
   @state() private selectedId?: string;
   @state() private loading = false;
-  @state() private failed = false;
+  @state() private failure = '';
 
   private request?: AbortController;
   private timer?: number;
@@ -40,7 +40,7 @@ export class MonitorApp extends LitElement {
     this.request = request;
     this.filters = filters;
     this.loading = true;
-    this.failed = false;
+    this.failure = '';
     try {
       const snapshot = await this.dataSource.getSnapshot(filters, request.signal);
       if (request.signal.aborted) return;
@@ -49,9 +49,10 @@ export class MonitorApp extends LitElement {
       if (!snapshot.services.some(service => service.id === this.selectedId)) {
         this.selectedId = undefined;
       }
-    } catch {
+    } catch (error) {
       if (request.signal.aborted) return;
-      this.failed = true;
+      this.failure = error instanceof MonitorApiError && error.code === 'HTTP_ERROR'
+        ? error.message : 'Could not refresh services.';
       if (this.snapshot) this.filters = this.snapshot.appliedFilters;
     } finally {
       if (!request.signal.aborted) {
@@ -66,7 +67,7 @@ export class MonitorApp extends LitElement {
     return html`
       <main>
         ${monitorHeader(this.snapshot, this.filters, this.loading, this.refresh)}
-        ${this.failed ? html`<p role="alert">Could not refresh services.
+        ${this.failure ? html`<p role="alert">${this.failure}
           ${services ? 'Showing the last successful results.' : ''} Try Refresh now.</p>` : ''}
         <section aria-label="Monitored services" aria-busy=${this.loading}>
           ${services?.length ? serviceList(services, this.selectedId, id => this.selectedId = id)

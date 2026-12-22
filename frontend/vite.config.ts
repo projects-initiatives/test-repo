@@ -10,7 +10,6 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      // Provisional local dev proxy path to be aligned with backend REST endpoints.
       '/api': {
         target: 'http://localhost:8080',
         changeOrigin: true,

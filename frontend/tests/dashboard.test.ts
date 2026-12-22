@@ -1,9 +1,13 @@
+import filtered from '../../contracts/examples/services-filtered.json';
+import incomplete from '../../contracts/examples/services-incomplete.json';
+import { HttpMonitorApi } from '../src/api/monitor-api';
+import type { MonitorDataSource } from '../src/models/monitor';
 import { afterEach, expect, it, vi } from 'vitest';
 import '../src/components/monitor-app';
 import { MockMonitorApi } from '../src/mocks/mock-monitor-data';
 import { DEFAULT_MONITOR_FILTERS } from '../src/models/monitor';
 
-function mount(api = new MockMonitorApi({ delayMs: 0 })) {
+function mount(api: MonitorDataSource = new MockMonitorApi({ delayMs: 0 })) {
   const app = document.createElement('monitor-app');
   app.dataSource = api;
   document.body.append(app);
@@ -100,4 +104,24 @@ it('retains the last good scope on failure and supports retry', async () => {
   expect(rows()[1].textContent).toContain('AMBER');
   root.querySelector<HTMLButtonElement>('.refresh')!.click();
   await vi.waitFor(() => expect(root.querySelector('[role=alert]')).toBeNull());
+});
+
+
+it('renders excluded metrics and undetermined services from the HTTP contract', async () => {
+  const fetchFn = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(filtered))
+    .mockResolvedValueOnce(Response.json(incomplete));
+  const { root, app, rows, change } = mount(new HttpMonitorApi('/api', fetchFn));
+  await vi.waitFor(() => expect(rows()).toHaveLength(2));
+  rows()[0].click();
+  await app.updateComplete;
+  expect(root.querySelector('article')?.textContent).toContain('Excluded from scope');
+  change(1, 'all');
+  await vi.waitFor(() => expect(rows()[0].textContent).toContain('UNDETERMINED'));
+  expect(root.querySelector('article')?.textContent).toContain('METRIC_NOT_FOUND');
+  rows()[1].click();
+  await app.updateComplete;
+  expect(root.querySelector('article')?.textContent).toContain('PENDING');
+  expect(root.querySelector('article')?.textContent).toContain('Waiting for the first poll.');
+  expect(rows()[1].querySelector('time')).toBeNull();
 });

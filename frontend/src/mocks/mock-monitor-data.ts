@@ -20,8 +20,8 @@ export interface RawMockService {
   readonly port?: number | null;
   readonly pollingInterval: string;
   readonly lastEvaluatedAt: string;
-  readonly healthChecks: readonly HealthCheckResult[];
-  readonly metrics: readonly WatchedMetricResult[];
+  readonly healthChecks: readonly Omit<HealthCheckResult, 'includedInScope'>[];
+  readonly metrics: readonly Omit<WatchedMetricResult, 'includedInScope'>[];
 }
 
 export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
@@ -66,13 +66,13 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 420,
         unit: 'requests',
         formattedValue: '420',
-        threshold: {
+        thresholds: [{
           operator: '>=',
           value: 1000,
           unit: 'requests',
           window: '5m',
           formatted: '>= 1,000 / 5m',
-        },
+        }],
         criticality: 'amber',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:32:02Z',
@@ -84,12 +84,12 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 0.65,
         unit: 'GiB',
         formattedValue: '0.65 GiB',
-        threshold: {
+        thresholds: [{
           operator: '>=',
           value: 1.5,
           unit: 'GiB',
           formatted: '>= 1.5 GiB',
-        },
+        }],
         criticality: 'red',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:32:02Z',
@@ -129,13 +129,13 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 1024,
         unit: 'declines',
         formattedValue: '1,024',
-        threshold: {
+        thresholds: [{
           operator: '>=',
           value: 1000,
           unit: 'declines',
           window: '5m',
           formatted: '>= 1,000 / 5m',
-        },
+        }],
         criticality: 'amber',
         state: 'AMBER',
         lastSampledAt: '2026-12-09T14:32:01Z',
@@ -147,12 +147,12 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 0.9,
         unit: 'GiB',
         formattedValue: '0.9 GiB',
-        threshold: {
+        thresholds: [{
           operator: '>=',
           value: 1.5,
           unit: 'GiB',
           formatted: '>= 1.5 GiB',
-        },
+        }],
         criticality: 'red',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:32:01Z',
@@ -200,12 +200,12 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 12,
         unit: 's',
         formattedValue: '12 s',
-        threshold: {
+        thresholds: [{
           operator: '>',
           value: 60,
           unit: 's',
           formatted: '> 60 s',
-        },
+        }],
         criticality: 'amber',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:31:59Z',
@@ -253,12 +253,12 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 1.72,
         unit: 'GiB',
         formattedValue: '1.72 GiB',
-        threshold: {
+        thresholds: [{
           operator: '>=',
           value: 1.5,
           unit: 'GiB',
           formatted: '>= 1.5 GiB',
-        },
+        }],
         criticality: 'red',
         state: 'RED',
         lastSampledAt: '2026-12-09T14:31:55Z',
@@ -270,13 +270,13 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         value: 340,
         unit: 'retries',
         formattedValue: '340',
-        threshold: {
+        thresholds: [{
           operator: '>=',
           value: 200,
           unit: 'retries',
           window: '5m',
           formatted: '>= 200 / 5m',
-        },
+        }],
         criticality: 'amber',
         state: 'AMBER',
         lastSampledAt: '2026-12-09T14:31:55Z',
@@ -299,6 +299,9 @@ function formatOutcomeLabel(outcome: HealthCheckResult['outcome']): string {
       return 'timed out';
     case 'INVALID_RESPONSE':
       return 'invalid response';
+    case 'ERROR':
+    case 'PENDING':
+      return outcome.toLowerCase();
     case 'UP':
       return 'up';
   }
@@ -313,24 +316,23 @@ export function evaluateServiceForScope(
   raw: RawMockService,
   filters: MonitorFilters,
 ): MonitoredService {
-  const healthChecks = raw.healthChecks
-    .filter((check) => filters.healthCheckType === 'all' || check.type === filters.healthCheckType)
-    .map((check) => ({ ...check }));
-
-  const metrics = raw.metrics
-    .filter((metric) => filters.metricCriticality === 'all' || metric.criticality === filters.metricCriticality)
-    .map((metric) => ({
-      ...metric,
-      threshold: { ...metric.threshold },
-    }));
-
-  const failingChecks = healthChecks.filter((check) => check.outcome !== 'UP');
-  const redMetrics = metrics.filter((metric) => metric.state === 'RED');
-  const amberMetrics = metrics.filter((metric) => metric.state === 'AMBER');
+  const healthChecks = raw.healthChecks.map(check => ({
+    ...check,
+    includedInScope: filters.healthCheckType === 'all' || check.type === filters.healthCheckType,
+  }));
+  const metrics = raw.metrics.map(metric => ({
+    ...metric,
+    includedInScope: filters.metricCriticality === 'all' || metric.criticality === filters.metricCriticality,
+  }));
+  const failingChecks = healthChecks.filter(check => check.includedInScope && check.outcome !== 'UP');
+  const redMetrics = metrics.filter(metric => metric.includedInScope && metric.state === 'RED');
+  const amberMetrics = metrics.filter(metric => metric.includedInScope && metric.state === 'AMBER');
 
   let status: ServiceStatus = 'GREEN';
   if (failingChecks.length > 0 || redMetrics.length > 0) {
     status = 'RED';
+  } else if (![...healthChecks, ...metrics].some(signal => signal.includedInScope)) {
+    status = null;
   } else if (amberMetrics.length > 0) {
     status = 'AMBER';
   }
@@ -338,7 +340,9 @@ export function evaluateServiceForScope(
   let summaryReason = 'All checks OK';
   let statusExplanation = 'All scoped health checks are UP and no watched metrics breached a threshold.';
 
-  if (status === 'RED') {
+  if (status === null) {
+    summaryReason = statusExplanation = 'No signals in the selected scope.';
+  } else if (status === 'RED') {
     const parts: string[] = [];
     if (failingChecks.length === 1) {
       const check = failingChecks[0];
@@ -391,6 +395,7 @@ export function evaluateServiceForScope(
     status,
     summaryReason,
     statusExplanation,
+    lastCheckedAt: raw.lastEvaluatedAt,
     lastEvaluatedAt: raw.lastEvaluatedAt,
     healthChecks,
     metrics,

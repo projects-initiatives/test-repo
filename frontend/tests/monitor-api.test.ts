@@ -1,5 +1,9 @@
+import full from '../../contracts/examples/services.json';
+import filtered from '../../contracts/examples/services-filtered.json';
+import incomplete from '../../contracts/examples/services-incomplete.json';
+import empty from '../../contracts/examples/empty.json';
 import { describe, expect, it, vi } from 'vitest';
-import { HttpMonitorApi, MonitorApiError } from '../src/api/monitor-api';
+import { HttpMonitorApi, mapSnapshotDto } from '../src/api/monitor-api';
 import { MockMonitorApi } from '../src/mocks/mock-monitor-data';
 import { DEFAULT_MONITOR_FILTERS } from '../src/models/monitor';
 
@@ -30,7 +34,7 @@ describe('MockMonitorApi', () => {
     });
     const inventoryStartup = startupSnapshot.services.find((s) => s.id === 'inventory-service');
     expect(inventoryStartup?.status).toBe('GREEN');
-    expect(inventoryStartup?.healthChecks).toHaveLength(1);
+    expect(inventoryStartup?.healthChecks.map(check => check.includedInScope)).toEqual([true, false, false]);
     expect(inventoryStartup?.healthChecks[0].type).toBe('startup');
 
     const fullSnapshot = await api.getSnapshot(DEFAULT_MONITOR_FILTERS);
@@ -48,8 +52,8 @@ describe('MockMonitorApi', () => {
     });
     const paymentsRedOnly = redOnlySnapshot.services.find((s) => s.id === 'payments-api');
     expect(paymentsRedOnly?.status).toBe('GREEN');
-    expect(paymentsRedOnly?.metrics).toHaveLength(1);
-    expect(paymentsRedOnly?.metrics[0].criticality).toBe('red');
+    expect(paymentsRedOnly?.metrics.map(metric => metric.includedInScope)).toEqual([false, true]);
+    expect(paymentsRedOnly?.metrics[1].criticality).toBe('red');
   });
 
   it('resolves mixed scope results using RED > AMBER > GREEN precedence (EVAL-02..EVAL-05)', async () => {
@@ -74,81 +78,64 @@ describe('MockMonitorApi', () => {
 });
 
 describe('HttpMonitorApi', () => {
-  it('requests /api/services with filter query params, Accept header, and AbortSignal', async () => {
-    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(
-        JSON.stringify({
-          refreshedAt: '2026-12-09T14:32:05Z',
-          appliedFilters: { healthCheckType: 'readiness', metricCriticality: 'red' },
-          services: [
-            {
-              id: 'orders-api',
-              name: 'Orders API',
-              baseUrl: 'https://orders.internal',
-              port: 8443,
-              pollingInterval: '30s',
-              status: 'GREEN',
-              summaryReason: 'All checks OK',
-              statusExplanation: 'All checks are UP.',
-              lastEvaluatedAt: '2026-12-09T14:32:02Z',
-              healthChecks: [
-                {
-                  type: 'readiness',
-                  endpoint: '/q/health/ready',
-                  outcome: 'UP',
-                  lastCheckedAt: '2026-12-09T14:32:02Z',
-                  durationMs: 42,
-                  error: null,
-                },
-              ],
-              metrics: [],
-            },
-          ],
-        }),
-        { status: 200, headers: { 'Content-Type': 'application/json' } },
-      ),
+  it('sends v1 query parameters and uses the returned scope and client refresh time', async () => {
+    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json(filtered));
+    const { signal } = new AbortController();
+    const before = Date.now();
+    const snapshot = await new HttpMonitorApi('/api/', mockFetch).getSnapshot(
+      { healthCheckType: 'readiness', metricCriticality: 'red' }, signal,
     );
-
-    const controller = new AbortController();
-    const api = new HttpMonitorApi('/api', mockFetch);
-    const snapshot = await api.getSnapshot(
-      { healthCheckType: 'readiness', metricCriticality: 'red' },
-      controller.signal,
-    );
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [calledUrl, calledInit] = mockFetch.mock.calls[0];
-    expect(calledUrl).toBe('/api/services?healthCheckType=readiness&metricCriticality=red');
-    expect(calledInit?.headers).toEqual({ Accept: 'application/json' });
-    expect(calledInit?.signal).toBe(controller.signal);
-
-    expect(snapshot.refreshedAt).toBe('2026-12-09T14:32:05Z');
-    expect(snapshot.services).toHaveLength(1);
-    expect(snapshot.services[0].id).toBe('orders-api');
+    expect(mockFetch).toHaveBeenCalledWith('/api/v1/services?healthType=readiness&criticality=red', {
+      method: 'GET', headers: { Accept: 'application/json' }, signal,
+    });
+    expect(Date.parse(snapshot.refreshedAt)).toBeGreaterThanOrEqual(before);
+    expect(snapshot.appliedFilters).toEqual({ healthCheckType: 'all', metricCriticality: 'red' });
+    expect(snapshot.services[0].status).toBe('GREEN');
+    expect(snapshot.services[0].metrics[0]).toMatchObject({ includedInScope: false, state: 'AMBER' });
   });
 
-  it('throws MonitorApiError with HTTP_ERROR on non-OK HTTP status', async () => {
-    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response('Service Unavailable', { status: 503 }),
-    );
+  it('keeps target failures in a successful response', () => {
+    const { services } = mapSnapshotDto(full);
+    expect(services.map(service => service.status)).toEqual(['AMBER', 'RED']);
+    expect(services[1].healthChecks[0]).toMatchObject({
+      outcome: 'ERROR', httpStatus: null, error: 'TIMEOUT: Request timed out.',
+    });
+    expect(services[0].metrics[1].value).toBe(0);
+  });
 
-    const api = new HttpMonitorApi('/api', mockFetch);
+  it('preserves multiple thresholds, zero duration and distinct cycle times', () => {
+    const payload = structuredClone(full);
+    const flight = payload.services[0];
+    flight.healthChecks[0].durationMs = 0;
+    flight.metrics[0].thresholds.push({ operator: '<', value: 1 });
+    flight.lastEvaluatedAt = '2026-12-16T15:00:02Z';
+    const service = mapSnapshotDto(payload).services[0];
+    expect(service.metrics[0].thresholds).toEqual(flight.metrics[0].thresholds);
+    expect(service.healthChecks[0].durationMs).toBe(0);
+    expect(service.lastCheckedAt).toBe(flight.lastCheckedAt);
+    expect(service.lastEvaluatedAt).toBe(flight.lastEvaluatedAt);
+  });
+
+  it('accepts empty and incomplete snapshots', () => {
+    expect(mapSnapshotDto(empty).services).toEqual([]);
+    const { services } = mapSnapshotDto(incomplete);
+    expect(services[0].status).toBeNull();
+    expect(services[0].metrics[1].error).toContain('METRIC_NOT_FOUND');
+    expect(services[1].lastCheckedAt).toBeNull();
+    expect(services[1].healthChecks[0].outcome).toBe('PENDING');
+  });
+
+  it.each([400, 500])('exposes the safe API message for HTTP %i', async status => {
+    const api = new HttpMonitorApi('/api', async () => Response.json({ message: 'Request failed' }, { status }));
     await expect(api.getSnapshot(DEFAULT_MONITOR_FILTERS)).rejects.toMatchObject({
-      name: 'MonitorApiError',
-      code: 'HTTP_ERROR',
-      status: 503,
+      code: 'HTTP_ERROR', status, message: 'Request failed',
     });
   });
 
-  it('throws MonitorApiError with INVALID_RESPONSE on malformed JSON payload', async () => {
-    const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(
-      new Response(JSON.stringify({ unexpected: true }), { status: 200 }),
-    );
-
-    const api = new HttpMonitorApi('/api', mockFetch);
-    await expect(api.getSnapshot(DEFAULT_MONITOR_FILTERS)).rejects.toBeInstanceOf(MonitorApiError);
-    await expect(api.getSnapshot(DEFAULT_MONITOR_FILTERS)).rejects.toMatchObject({
-      code: 'INVALID_RESPONSE',
-    });
-  });
+  it.each(['invalid JSON', '{}', JSON.stringify({ ...full, services: [{}] })])(
+    'rejects malformed responses', async body => {
+      const api = new HttpMonitorApi('/api', async () => new Response(body));
+      await expect(api.getSnapshot(DEFAULT_MONITOR_FILTERS)).rejects.toMatchObject({ code: 'INVALID_RESPONSE' });
+    },
+  );
 });
