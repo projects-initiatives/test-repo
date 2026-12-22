@@ -19,7 +19,7 @@ export interface RawMockService {
   readonly baseUrl: string;
   readonly port?: number | null;
   readonly pollingInterval: string;
-  readonly lastEvaluatedAt: string;
+  readonly lastEvaluatedAt: string | null;
   readonly healthChecks: readonly Omit<HealthCheckResult, 'includedInScope'>[];
   readonly metrics: readonly Omit<WatchedMetricResult, 'includedInScope'>[];
 }
@@ -37,6 +37,7 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'startup',
         endpoint: '/q/health/started',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:32:02Z',
         durationMs: 24,
         error: null,
@@ -45,6 +46,7 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'readiness',
         endpoint: '/q/health/ready',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:32:02Z',
         durationMs: 48,
         error: null,
@@ -53,6 +55,7 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'liveness',
         endpoint: '/q/health/live',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:32:02Z',
         durationMs: 19,
         error: null,
@@ -65,7 +68,6 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Counter',
         value: 420,
         unit: 'requests',
-        formattedValue: '420',
         thresholds: [{
           operator: '>=',
           value: 1000,
@@ -76,6 +78,8 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         criticality: 'amber',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:32:02Z',
+        durationMs: 15,
+        error: null,
       },
       {
         name: 'jvm_memory_used_bytes',
@@ -83,16 +87,16 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Gauge',
         value: 0.65,
         unit: 'GiB',
-        formattedValue: '0.65 GiB',
         thresholds: [{
           operator: '>=',
           value: 1.5,
           unit: 'GiB',
-          formatted: '>= 1.5 GiB',
         }],
         criticality: 'red',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:32:02Z',
+        durationMs: 15,
+        error: null,
       },
     ],
   },
@@ -108,6 +112,7 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'readiness',
         endpoint: '/q/health/ready',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:32:01Z',
         durationMs: 82,
         error: null,
@@ -116,6 +121,7 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'liveness',
         endpoint: '/q/health/live',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:32:01Z',
         durationMs: 41,
         error: null,
@@ -128,7 +134,6 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Counter',
         value: 1024,
         unit: 'declines',
-        formattedValue: '1,024',
         thresholds: [{
           operator: '>=',
           value: 1000,
@@ -139,6 +144,8 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         criticality: 'amber',
         state: 'AMBER',
         lastSampledAt: '2026-12-09T14:32:01Z',
+        durationMs: 21,
+        error: null,
       },
       {
         name: 'jvm_memory_used_bytes',
@@ -146,16 +153,16 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Gauge',
         value: 0.9,
         unit: 'GiB',
-        formattedValue: '0.9 GiB',
         thresholds: [{
           operator: '>=',
           value: 1.5,
           unit: 'GiB',
-          formatted: '>= 1.5 GiB',
         }],
         criticality: 'red',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:32:01Z',
+        durationMs: 21,
+        error: null,
       },
     ],
   },
@@ -171,6 +178,7 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'startup',
         endpoint: '/q/health/started',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:31:59Z',
         durationMs: 18,
         error: null,
@@ -179,17 +187,19 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'readiness',
         endpoint: '/q/health/ready',
         outcome: 'DOWN',
+        httpStatus: 503,
         lastCheckedAt: '2026-12-09T14:31:59Z',
         durationMs: 112,
-        error: 'HTTP 503 Service Unavailable: database connection pool exhausted',
+        error: 'HTTP_ERROR: Service Unavailable — database connection pool exhausted',
       },
       {
         type: 'liveness',
         endpoint: '/q/health/live',
-        outcome: 'TIMED_OUT',
+        outcome: 'ERROR',
+        httpStatus: null,
         lastCheckedAt: '2026-12-09T14:31:59Z',
         durationMs: 5000,
-        error: 'Request timed out after 5000 ms',
+        error: 'TIMEOUT: Request timed out after 5000 ms',
       },
     ],
     metrics: [
@@ -199,16 +209,16 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Gauge',
         value: 12,
         unit: 's',
-        formattedValue: '12 s',
         thresholds: [{
           operator: '>',
           value: 60,
           unit: 's',
-          formatted: '> 60 s',
         }],
         criticality: 'amber',
         state: 'OK',
         lastSampledAt: '2026-12-09T14:31:59Z',
+        durationMs: 19,
+        error: null,
       },
     ],
   },
@@ -223,23 +233,26 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
       {
         type: 'startup',
         endpoint: '/q/health/started',
-        outcome: 'UNREACHABLE',
+        outcome: 'ERROR',
+        httpStatus: null,
         lastCheckedAt: '2026-12-09T14:31:55Z',
-        durationMs: null,
-        error: 'Connection refused by notifications.internal:8084',
+        durationMs: 12,
+        error: 'UNREACHABLE: Connection refused by notifications.internal:8084',
       },
       {
         type: 'readiness',
         endpoint: '/q/health/ready',
-        outcome: 'INVALID_RESPONSE',
+        outcome: 'ERROR',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:31:55Z',
         durationMs: 37,
-        error: 'Invalid response: expected JSON health payload, received text/html',
+        error: 'INVALID_RESPONSE: Expected JSON health payload, received text/html',
       },
       {
         type: 'liveness',
         endpoint: '/q/health/live',
         outcome: 'UP',
+        httpStatus: 200,
         lastCheckedAt: '2026-12-09T14:31:55Z',
         durationMs: 29,
         error: null,
@@ -252,16 +265,16 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Gauge',
         value: 1.72,
         unit: 'GiB',
-        formattedValue: '1.72 GiB',
         thresholds: [{
           operator: '>=',
           value: 1.5,
           unit: 'GiB',
-          formatted: '>= 1.5 GiB',
         }],
         criticality: 'red',
         state: 'RED',
         lastSampledAt: '2026-12-09T14:31:55Z',
+        durationMs: 25,
+        error: null,
       },
       {
         name: 'notification_retries_total',
@@ -269,7 +282,6 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         type: 'Counter',
         value: 340,
         unit: 'retries',
-        formattedValue: '340',
         thresholds: [{
           operator: '>=',
           value: 200,
@@ -280,6 +292,46 @@ export const MOCK_RAW_SERVICES: readonly RawMockService[] = [
         criticality: 'amber',
         state: 'AMBER',
         lastSampledAt: '2026-12-09T14:31:55Z',
+        durationMs: 25,
+        error: null,
+      },
+    ],
+  },
+  {
+    id: 'billing-service',
+    name: 'Billing Service',
+    baseUrl: 'https://billing.internal',
+    port: 8085,
+    pollingInterval: '30s',
+    lastEvaluatedAt: '2026-12-09T14:32:00Z',
+    healthChecks: [
+      {
+        type: 'readiness',
+        endpoint: '/q/health/ready',
+        outcome: 'PENDING',
+        httpStatus: null,
+        lastCheckedAt: null,
+        durationMs: null,
+        error: null,
+      },
+    ],
+    metrics: [
+      {
+        name: 'billing_jobs_failed_total',
+        endpoint: '/q/metrics',
+        type: 'Counter',
+        value: null,
+        unit: 'jobs',
+        thresholds: [{
+          operator: '>=',
+          value: 1,
+          unit: 'jobs',
+        }],
+        criticality: 'amber',
+        state: 'ERROR',
+        lastSampledAt: '2026-12-09T14:32:00Z',
+        durationMs: 18,
+        error: 'METRIC_NOT_FOUND: Metric billing_jobs_failed_total was not present in /q/metrics.',
       },
     ],
   },
@@ -289,26 +341,18 @@ function capitalize(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);
 }
 
-function formatOutcomeLabel(outcome: HealthCheckResult['outcome']): string {
-  switch (outcome) {
-    case 'DOWN':
-      return 'down';
-    case 'UNREACHABLE':
-      return 'unreachable';
-    case 'TIMED_OUT':
-      return 'timed out';
-    case 'INVALID_RESPONSE':
-      return 'invalid response';
-    case 'ERROR':
-    case 'PENDING':
-      return outcome.toLowerCase();
-    case 'UP':
-      return 'up';
-  }
+function formatOutcomeLabel(check: HealthCheckResult): string {
+  if (check.outcome === 'DOWN') return 'down';
+  if (check.outcome === 'PENDING') return 'pending';
+  if (check.outcome === 'UP') return 'up';
+  if (check.error?.startsWith('TIMEOUT:')) return 'timed out';
+  if (check.error?.startsWith('UNREACHABLE:')) return 'unreachable';
+  if (check.error?.startsWith('INVALID_RESPONSE:')) return 'invalid response';
+  return 'failed';
 }
 
 /**
- * Mock-only simulation of backend filter-scope evaluation (EVAL-02..EVAL-07).
+ * Mock-only simulation of backend filter-scope evaluation (contracts/openapi.yaml).
  * In production, the Quarkus backend is the single source of truth for
  * status calculation and explanations.
  */
@@ -324,14 +368,23 @@ export function evaluateServiceForScope(
     ...metric,
     includedInScope: filters.metricCriticality === 'all' || metric.criticality === filters.metricCriticality,
   }));
-  const failingChecks = healthChecks.filter(check => check.includedInScope && check.outcome !== 'UP');
-  const redMetrics = metrics.filter(metric => metric.includedInScope && metric.state === 'RED');
-  const amberMetrics = metrics.filter(metric => metric.includedInScope && metric.state === 'AMBER');
+
+  const scopedChecks = healthChecks.filter(check => check.includedInScope);
+  const scopedMetrics = metrics.filter(metric => metric.includedInScope);
+  const failingChecks = scopedChecks.filter(check => check.outcome === 'DOWN' || check.outcome === 'ERROR');
+  const pendingChecks = scopedChecks.filter(check => check.outcome === 'PENDING');
+  const redMetrics = scopedMetrics.filter(metric => metric.state === 'RED');
+  const incompleteMetrics = scopedMetrics.filter(metric => metric.state === 'PENDING' || metric.state === 'ERROR');
+  const amberMetrics = scopedMetrics.filter(metric => metric.state === 'AMBER');
 
   let status: ServiceStatus = 'GREEN';
   if (failingChecks.length > 0 || redMetrics.length > 0) {
     status = 'RED';
-  } else if (![...healthChecks, ...metrics].some(signal => signal.includedInScope)) {
+  } else if (
+    scopedChecks.length + scopedMetrics.length === 0 ||
+    pendingChecks.length > 0 ||
+    incompleteMetrics.length > 0
+  ) {
     status = null;
   } else if (amberMetrics.length > 0) {
     status = 'AMBER';
@@ -341,19 +394,33 @@ export function evaluateServiceForScope(
   let statusExplanation = 'All scoped health checks are UP and no watched metrics breached a threshold.';
 
   if (status === null) {
-    summaryReason = statusExplanation = 'No signals in the selected scope.';
+    if (scopedChecks.length + scopedMetrics.length === 0) {
+      summaryReason = statusExplanation = 'No signals in the selected scope.';
+    } else {
+      const parts: string[] = [];
+      if (pendingChecks.length > 0) {
+        parts.push(`Pending health checks: ${pendingChecks.map(c => `${capitalize(c.type)} (${c.endpoint})`).join(', ')}.`);
+      }
+      if (incompleteMetrics.length > 0) {
+        parts.push(`Incomplete metrics: ${incompleteMetrics.map(m => m.name).join(', ')}.`);
+      }
+      summaryReason = incompleteMetrics.length > 0
+        ? `${incompleteMetrics[0].name} ${incompleteMetrics[0].state.toLowerCase()}`
+        : 'Waiting for the first poll.';
+      statusExplanation = parts.join(' ');
+    }
   } else if (status === 'RED') {
     const parts: string[] = [];
     if (failingChecks.length === 1) {
       const check = failingChecks[0];
-      summaryReason = `${capitalize(check.type)} endpoint ${formatOutcomeLabel(check.outcome)}`;
+      summaryReason = `${capitalize(check.type)} endpoint ${formatOutcomeLabel(check)}`;
       parts.push(
-        `${capitalize(check.type)} endpoint (${check.endpoint}) is ${formatOutcomeLabel(check.outcome)}.`,
+        `${capitalize(check.type)} endpoint (${check.endpoint}) is ${formatOutcomeLabel(check)}.`,
       );
     } else if (failingChecks.length > 1) {
       summaryReason = `${failingChecks.length} health checks failing`;
       const names = failingChecks
-        .map((check) => `${capitalize(check.type)} (${check.endpoint}: ${formatOutcomeLabel(check.outcome)})`)
+        .map((check) => `${capitalize(check.type)} (${check.endpoint}: ${formatOutcomeLabel(check)})`)
         .join(', ');
       parts.push(`Failing health checks: ${names}.`);
     }
@@ -386,6 +453,8 @@ export function evaluateServiceForScope(
     }
   }
 
+  const anyChecked = healthChecks.some(check => check.lastCheckedAt !== null);
+
   return {
     id: raw.id,
     name: raw.name,
@@ -395,7 +464,7 @@ export function evaluateServiceForScope(
     status,
     summaryReason,
     statusExplanation,
-    lastCheckedAt: raw.lastEvaluatedAt,
+    lastCheckedAt: anyChecked ? raw.lastEvaluatedAt : null,
     lastEvaluatedAt: raw.lastEvaluatedAt,
     healthChecks,
     metrics,

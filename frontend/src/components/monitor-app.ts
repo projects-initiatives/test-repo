@@ -66,11 +66,11 @@ export class MonitorApp extends LitElement {
     const services = this.snapshot?.services;
     return html`
       <main>
-        ${monitorHeader(this.snapshot, this.filters, this.loading, this.refresh)}
+        ${monitorHeader(this.snapshot, this.filters, this.loading, this.refresh, REFRESH_MS / 1000)}
         ${this.failure ? html`<p role="alert">${this.failure}
           ${services ? 'Showing the last successful results.' : ''} Try Refresh now.</p>` : ''}
         <section aria-label="Monitored services" aria-busy=${this.loading}>
-          ${services?.length ? serviceList(services, this.selectedId, id => this.selectedId = id)
+          ${services?.length ? serviceList(services, this.selectedId, id => this.selectedId = this.selectedId === id ? undefined : id)
             : this.loading ? html`<p role="status">Loading services…</p>`
             : services ? html`<p>No services configured.</p>` : ''}
         </section>

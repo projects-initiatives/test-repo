@@ -16,14 +16,7 @@ export type MetricCriticality = 'amber' | 'red';
 
 export type MetricCriticalityFilter = 'all' | MetricCriticality;
 
-export type HealthCheckOutcome =
-  | 'UP'
-  | 'DOWN'
-  | 'ERROR'
-  | 'PENDING'
-  | 'UNREACHABLE'
-  | 'TIMED_OUT'
-  | 'INVALID_RESPONSE';
+export type HealthCheckOutcome = 'UP' | 'DOWN' | 'ERROR' | 'PENDING';
 
 export type MetricType = 'Counter' | 'Gauge';
 

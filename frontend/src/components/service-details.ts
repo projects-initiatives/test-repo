@@ -16,15 +16,17 @@ export function timestamp(value: string | null) {
     ${date.toLocaleTimeString('en-GB')}</time>`;
 }
 
+const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+
 function metricValue({ formattedValue, value, unit }: WatchedMetricResult) {
-  const display = formattedValue ?? value?.toString();
+  const display = formattedValue ?? (value == null ? undefined : numberFormat.format(value));
   if (!display) return '—';
   return unit && !display.endsWith(unit) ? `${display} ${unit}` : display;
 }
 
 function thresholds(metric: WatchedMetricResult) {
   return metric.thresholds.map(limit => limit.formatted ??
-    [limit.operator, limit.value, limit.unit ?? metric.unit].filter(part => part != null).join(' ')
+    [limit.operator, numberFormat.format(limit.value), limit.unit ?? metric.unit].filter(part => part != null).join(' ')
   ).join(' or ');
 }
 
@@ -48,7 +50,7 @@ export function serviceDetails(service: MonitoredService) {
           <table aria-label="Health checks">
             <thead><tr><th>Type</th><th>Endpoint</th><th>Result</th><th>Last check</th><th>Duration</th><th>Error</th></tr></thead>
             <tbody>${healthChecks.map(check => html`
-              <tr>
+              <tr class=${check.includedInScope ? '' : 'out-of-scope'}>
                 <td class="capitalize">${check.type}${excluded(check.includedInScope)}</td><td><code>${check.endpoint}</code></td>
                 <td class=${check.outcome === 'UP' ? 'GREEN' : check.outcome === 'PENDING' ? 'PENDING' : 'RED'}>${check.outcome}
                   ${check.httpStatus ? html`<div>HTTP ${check.httpStatus}</div>` : ''}</td>
@@ -66,7 +68,7 @@ export function serviceDetails(service: MonitoredService) {
             <thead><tr><th>Metric</th><th>Type</th><th>Value</th><th>Threshold</th>
               <th>Criticality</th><th>State</th><th>Last sampled</th><th>Duration</th><th>Error</th></tr></thead>
             <tbody>${metrics.map(metric => html`
-              <tr>
+              <tr class=${metric.includedInScope ? '' : 'out-of-scope'}>
                 <td><code>${metric.name}</code><div>${metric.endpoint}</div>${excluded(metric.includedInScope)}</td><td>${metric.type}</td>
                 <td>${metricValue(metric)}</td>
                 <td>${thresholds(metric)}</td><td class="capitalize">${metric.criticality}</td>

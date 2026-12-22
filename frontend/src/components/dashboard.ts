@@ -7,7 +7,7 @@ const checks = { all: 'All checks', startup: 'Startup', readiness: 'Readiness', 
 const metrics = { all: 'All status criticalities', amber: 'Amber', red: 'Red' };
 
 export function monitorHeader(snapshot: MonitorSnapshot | undefined, filters: MonitorFilters,
-  loading: boolean, refresh: (filters?: Partial<MonitorFilters>) => void) {
+  loading: boolean, refresh: (filters?: Partial<MonitorFilters>) => void, refreshSeconds = 30) {
   const count = snapshot?.services.length;
   const scope = snapshot?.appliedFilters;
   function select(key: keyof MonitorFilters, label: string, options: Record<string, string>) {
@@ -22,7 +22,7 @@ export function monitorHeader(snapshot: MonitorSnapshot | undefined, filters: Mo
       <div>
         <h1>Health Monitor</h1>
         ${snapshot ? html`<div class="muted">${count} service${count === 1 ? '' : 's'}
-          · Last refreshed ${timestamp(snapshot.refreshedAt)}</div>` : ''}
+          · Last refreshed ${timestamp(snapshot.refreshedAt)} · Auto-refresh ${refreshSeconds}s</div>` : ''}
       </div>
       <div class="controls">
         ${select('healthCheckType', 'Health check type', checks)}

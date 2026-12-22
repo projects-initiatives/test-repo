@@ -8,7 +8,7 @@ import { MockMonitorApi } from '../src/mocks/mock-monitor-data';
 import { DEFAULT_MONITOR_FILTERS } from '../src/models/monitor';
 
 describe('MockMonitorApi', () => {
-  it('returns all 4 mock services with expected statuses on default scope (EVAL-06)', async () => {
+  it('returns all 5 mock services with expected OpenAPI statuses on default scope (EVAL-06)', async () => {
     const api = new MockMonitorApi({ delayMs: 0 });
     const snapshot = await api.getSnapshot(DEFAULT_MONITOR_FILTERS);
 
@@ -16,13 +16,24 @@ describe('MockMonitorApi', () => {
       healthCheckType: 'all',
       metricCriticality: 'all',
     });
-    expect(snapshot.services).toHaveLength(4);
+    expect(snapshot.services).toHaveLength(5);
 
     const byId = new Map(snapshot.services.map((service) => [service.id, service]));
     expect(byId.get('orders-api')?.status).toBe('GREEN');
     expect(byId.get('payments-api')?.status).toBe('AMBER');
     expect(byId.get('inventory-service')?.status).toBe('RED');
     expect(byId.get('notifications-service')?.status).toBe('RED');
+    expect(byId.get('billing-service')?.status).toBeNull();
+    expect(byId.get('billing-service')?.lastCheckedAt).toBeNull();
+    expect(byId.get('billing-service')?.healthChecks[0].outcome).toBe('PENDING');
+    expect(byId.get('inventory-service')?.healthChecks[1]).toMatchObject({
+      outcome: 'DOWN',
+      httpStatus: 503,
+    });
+    expect(byId.get('inventory-service')?.healthChecks[2]).toMatchObject({
+      outcome: 'ERROR',
+      httpStatus: null,
+    });
   });
 
   it('recalculates status by healthCheckType without mutating raw results (EVAL-07)', async () => {

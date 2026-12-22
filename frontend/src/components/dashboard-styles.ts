@@ -61,6 +61,7 @@ export const dashboardStyles = css`
   .AMBER { --ink: #705300; --fill: var(--hm-status-amber-bg); --edge: var(--hm-status-amber); }
   .UNDETERMINED, .PENDING { --ink: #393939; --fill: var(--hm-layer-bg); --edge: var(--hm-border-strong); }
   .excluded { font-size: 12px; color: var(--hm-text-secondary); text-transform: none; }
+  tr.out-of-scope { opacity: 0.55; }
   .RED, .ERROR { --ink: #a2191f; --fill: var(--hm-status-red-bg); --edge: var(--hm-status-red); }
   .badge, td[class]:not(.capitalize) { color: var(--ink); font-weight: 600; }
   .badge { background: var(--fill); padding: 4px 10px; border-radius: 16px; width: fit-content; font-size: 12px; }
