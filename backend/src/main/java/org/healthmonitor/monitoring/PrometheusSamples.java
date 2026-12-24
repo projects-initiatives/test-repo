@@ -7,8 +7,8 @@ import java.util.regex.Pattern;
 /** Prometheus text format, exact sample name and exactly one series. */
 final class PrometheusSamples {
     private static final String NAME = "[A-Za-z_:][A-Za-z0-9_:]*";
-    private static final String LABEL = "[A-Za-z_][A-Za-z0-9_]*\\s*=\\s*\"(?:[^\"\\\\]|\\\\[n\"\\\\])*\"";
-    private static final Pattern SAMPLE = Pattern.compile("^(" + NAME + ")(?:\\{\\s*((?:" + LABEL + "(?:\\s*,\\s*" + LABEL + ")*\\s*,?)?)\\s*})?[ \\t]+([^ \\t]+)(?:[ \\t]+-?[0-9]+)?[ \\t]*$");
+    private static final String LABEL = "[A-Za-z_][A-Za-z0-9_]*\\s*=\\s*\"(?:[^\"\\\\]|\\\\[n\"\\\\])*+\"";
+    private static final Pattern SAMPLE = Pattern.compile("^(" + NAME + ")(?:\\{\\s*((?:" + LABEL + "(?:\\s*,\\s*" + LABEL + ")*+\\s*,?)?)\\s*})?[ \\t]+([^ \\t]+)(?:[ \\t]+-?[0-9]+)?[ \\t]*$");
     private static final Pattern LABEL_PATTERN = Pattern.compile("([A-Za-z_][A-Za-z0-9_]*)" + LABEL.substring("[A-Za-z_][A-Za-z0-9_]*".length()));
     private static final Pattern NUMBER = Pattern.compile("[+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+)(?:[eE][+-]?[0-9]+)?");
     private static final Pattern PREFIX = Pattern.compile("^(" + NAME + ")(?=\\{|\\s|$)");
@@ -20,8 +20,9 @@ final class PrometheusSamples {
     static double read(String body, String name) throws SampleException {
         double result = 0;
         int count = 0;
-        for (String line : body.split("\\R")) {
-            String text = line.strip();
+        var lines = body.lines().iterator();
+        while (lines.hasNext()) {
+            String text = lines.next().strip();
             if (text.isEmpty() || text.startsWith("#")) continue;
             var prefix = PREFIX.matcher(text);
             if (!prefix.find() || !prefix.group(1).equals(name)) continue;

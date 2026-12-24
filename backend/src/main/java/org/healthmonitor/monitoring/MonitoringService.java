@@ -9,6 +9,7 @@ import org.healthmonitor.model.contract.MonitoringDataProvider;
 import org.healthmonitor.model.enums.*;
 import tools.jackson.databind.json.JsonMapper;
 import java.net.http.*;
+import java.net.ProtocolException;
 import java.net.Socket;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -25,6 +26,7 @@ import static org.healthmonitor.monitoring.MonitorConfig.*;
 public class MonitoringService implements MonitoringDataProvider {
     private static final Logger LOG = Logger.getLogger(MonitoringService.class.getName());
     private static final JsonMapper JSON = JsonMapper.builder().enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
+    static final int MAX_BODY_BYTES = 4 * 1024 * 1024;
     private static final int MAX_REQUESTS = 16;
     private final Semaphore permits = new Semaphore(MAX_REQUESTS, true);
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor();
@@ -90,7 +92,7 @@ public class MonitoringService implements MonitoringDataProvider {
         Map<String, Attempt> scrapes = new HashMap<>();
         for (Metric m : service.metrics()) {
             if (Thread.currentThread().isInterrupted()) return;
-            metrics.add(pollMetric(m, scrapes.computeIfAbsent(m.path(), path -> request(service, path))));
+            metrics.add(pollMetric(m, scrapes.computeIfAbsent(m.path(), path -> request(service, path, false))));
         }
         Instant finished = Instant.now();
         var value = SnapshotEvaluator.project(snapshot(service, finished, checks, metrics), SnapshotEvaluator.ALL);
@@ -106,7 +108,7 @@ public class MonitoringService implements MonitoringDataProvider {
 
     private record Attempt(Integer code, String body, Instant at, long duration, CheckError error) {}
 
-    private Attempt request(Service s, String path) {
+    private Attempt request(Service s, String path, boolean healthCheck) {
         boolean acquired = false;
         long start = System.nanoTime();
         AtomicReference<Integer> code = new AtomicReference<>();
@@ -117,9 +119,24 @@ public class MonitoringService implements MonitoringDataProvider {
             var builder = HttpRequest.newBuilder(s.origin().resolve(path)).GET().timeout(Duration.ofSeconds(s.connection().timeoutSeconds()));
             s.connection().headers().forEach(builder::header);
             var client = s.connection().tlsVerify() ? secure : insecure;
-            future = client.sendAsync(builder.build(), info -> { code.set(info.statusCode()); return HttpResponse.BodySubscribers.ofString(java.nio.charset.StandardCharsets.UTF_8); });
+            future = client.sendAsync(builder.build(), info -> {
+                // A non-HTTP status is not a representable response code in HealthCheckResult.
+                int status = info.statusCode();
+                if (status < 100 || status > 599) {
+                    return HttpResponse.BodySubscribers.replacing("");
+                }
+                code.set(status);
+                // Only health checks can use a 503 body. Other HTTP errors need no buffering.
+                if (status != 200 && !(healthCheck && status == 503)) {
+                    return HttpResponse.BodySubscribers.replacing("");
+                }
+                return new LimitedBodySubscriber(MAX_BODY_BYTES);
+            });
             // The future completes only after the body is read, so this bounds the entire attempt.
             var response = future.get(s.connection().timeoutSeconds(), TimeUnit.SECONDS);
+            if (code.get() == null) {
+                return failure(null, start, ErrorType.INVALID_RESPONSE, "Invalid HTTP status");
+            }
             return new Attempt(response.statusCode(), response.body(), Instant.now(), elapsed(start), null);
         } catch (TimeoutException ex) {
             return failure(code.get(), start, ErrorType.TIMEOUT, "Request timed out");
@@ -128,7 +145,13 @@ public class MonitoringService implements MonitoringDataProvider {
             return failure(code.get(), start, ErrorType.TIMEOUT, "Request interrupted");
         } catch (ExecutionException ex) {
             Throwable cause = ex.getCause();
-            return cause instanceof HttpTimeoutException ? failure(code.get(), start, ErrorType.TIMEOUT, "Request timed out") : failure(code.get(), start, ErrorType.UNREACHABLE, "Endpoint could not be reached or response could not be read");
+            if (cause instanceof HttpTimeoutException) {
+                return failure(code.get(), start, ErrorType.TIMEOUT, "Request timed out");
+            }
+            if (cause instanceof ProtocolException || code.get() != null) {
+                return failure(code.get(), start, ErrorType.INVALID_RESPONSE, "Invalid, incomplete or oversized HTTP response");
+            }
+            return failure(null, start, ErrorType.UNREACHABLE, "Endpoint could not be reached");
         } catch (RuntimeException ex) {
             return failure(code.get(), start, ErrorType.UNREACHABLE, "Request could not be completed");
         } finally {
@@ -140,7 +163,7 @@ public class MonitoringService implements MonitoringDataProvider {
     private static long elapsed(long start) { return Math.max(0, TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)); }
     private static Attempt failure(Integer code, long start, ErrorType category, String message) { return new Attempt(code, null, Instant.now(), elapsed(start), new CheckError(category, message)); }
 
-    private HealthCheckResult pollHealth(Service s, Health h) { return health(h, request(s, h.path())); }
+    private HealthCheckResult pollHealth(Service s, Health h) { return health(h, request(s, h.path(), true)); }
     static HealthCheckResult health(Health h, Attempt a) {
         HealthOutcome outcome = HealthOutcome.ERROR;
         CheckError error = a.error();
@@ -173,6 +196,10 @@ public class MonitoringService implements MonitoringDataProvider {
                 case AMBIGUOUS_METRIC -> "More than one matching metric series";
                 default -> "Invalid or non-finite metric sample";
             }));
+        } catch (RuntimeException ex) {
+            LOG.warning("Metric processing failed metric=" + m.id());
+            return metric(m, null, MetricOutcome.ERROR, a.at(), a.duration(),
+                    new CheckError(ErrorType.INVALID_RESPONSE, "Metric sample could not be processed"));
         }
     }
 

@@ -56,7 +56,7 @@ final class ConfigLoader {
             String name = string(s, "name", p);
             URI origin = origin(s, p);
             long interval = seconds(s, "interval", defaultInterval, p);
-            Connection connection = connection(optional(s, "connection", Map.of()), p + ".connection", environment);
+            Connection connection = connection(optional(s, "connection", Map.of()), p + ".connection", origin, environment);
             List<Health> checks = new ArrayList<>();
             Set<Health> checkIds = new HashSet<>();
             var checkEntries = list(required(s, "healthEndpoints", p), p + ".healthEndpoints", true);
@@ -118,11 +118,15 @@ final class ConfigLoader {
         return new MonitorConfig(services);
     }
 
-    private static Connection connection(Object value, String p, Function<String,String> environment) {
+    private static Connection connection(Object value, String p, URI origin, Function<String,String> environment) {
         var c = map(value, p, "timeout", "tlsVerify", "headers", "authRef");
         long timeout = seconds(c, "timeout", 5, p);
         Object tls = optional(c, "tlsVerify", true);
         if (!(tls instanceof Boolean verify)) throw bad(p + ".tlsVerify", "expected boolean");
+        boolean secureTransport = verify && "https".equals(origin.getScheme());
+        if (c.containsKey("authRef") && !secureTransport) {
+            throw bad(p + ".authRef", "authentication requires HTTPS with TLS verification");
+        }
         var raw = optional(c, "headers", Map.of());
         if (!(raw instanceof Map<?,?> rawHeaders)) throw bad(p + ".headers", "expected mapping");
         Map<String,String> headers = new LinkedHashMap<>();
@@ -135,6 +139,10 @@ final class ConfigLoader {
             if (lower.equals("authorization")) throw bad(at, "use authRef for Authorization");
             if (Set.of("connection", "content-length", "expect", "host", "upgrade").contains(lower)) throw bad(at, "header is managed by the HTTP client");
             String text = text(entry.getValue(), at);
+            // Environment references may contain secrets even under custom header names.
+            if (ENV.matcher(text).matches() && !secureTransport) {
+                throw bad(at, "environment references require HTTPS with TLS verification");
+            }
             headers.put(key, resolve(text, at, environment, false));
         }
         if (c.containsKey("authRef")) headers.put("Authorization", "Bearer " + resolve(string(c, "authRef", p), p + ".authRef", environment, true));

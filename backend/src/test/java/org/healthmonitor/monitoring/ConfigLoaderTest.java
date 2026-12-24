@@ -38,10 +38,25 @@ class ConfigLoaderTest {
             assertThrows(IllegalArgumentException.class,()->parse(yaml),yaml);
     }
     @Test void credentialsAreResolvedWithoutLeaking() throws Exception {
-        String input = VALID.replace("name: Test","name: Test\n      connection:\n        authRef: '${TOKEN}'");
+        String input = VALID.replace("localhost", "https://localhost").replace("name: Test","name: Test\n      connection:\n        authRef: '${TOKEN}'");
         assertEquals("Bearer secret-value",parse(input).services().getFirst().connection().headers().get("Authorization"));
         assertFalse(parse(input).toString().contains("secret-value"));
         var err = assertThrows(IllegalArgumentException.class,()->parse(input.replace("${TOKEN}","${MISSING_SECRET}")));
         assertFalse(err.getMessage().contains("MISSING_SECRET"));
+    }
+    @Test void secretReferencesRequireVerifiedHttpsButPlainHeadersWorkOnHttp() throws Exception {
+        for (String field : new String[]{"authRef: '${TOKEN}'", "headers: {X-Key: '${TOKEN}'}"}) {
+            String input = VALID.replace("name: Test", "name: Test\n      connection: {" + field + "}");
+            String https = input.replace("localhost", "https://localhost");
+            for (String unsafe : new String[]{input, https.replace("connection: {", "connection: {tlsVerify: false, ")}) {
+                var error = assertThrows(IllegalArgumentException.class, () -> parse(unsafe));
+                assertTrue(error.getMessage().contains("HTTPS"));
+                assertFalse(error.getMessage().contains("TOKEN"));
+                assertFalse(error.getMessage().contains("secret-value"));
+            }
+            assertFalse(parse(https).toString().contains("secret-value"));
+        }
+        var plain = parse(VALID.replace("name: Test", "name: Test\n      connection: {headers: {X-Client: monitor}}"));
+        assertEquals("monitor", plain.services().getFirst().connection().headers().get("X-Client"));
     }
 }

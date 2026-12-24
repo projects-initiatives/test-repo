@@ -9,7 +9,7 @@ From the repository root:
 ```powershell
 cd backend
 $env:MONITOR_CONFIG_FILE = "../services.yaml"
-mvn test
+mvn "-Dtest=ConfigLoaderTest,MonitoringLogicTest,PollingIntegrationTest" test
 mvn quarkus:dev
 ```
 
@@ -20,7 +20,8 @@ The existing `services.yaml` is unchanged. For a local three-target example use 
 - `ConfigLoader` validates the complete external YAML document and resolves required environment references before scheduling. Errors identify the field or structure and do not echo user input.
 - `MonitorConfig` holds validated internal settings. Connection headers are excluded from its string representation.
 - `MonitoringService` is a Quarkus application-scoped bean. Each service starts its first cycle immediately, followed by fixed-rate ticks at its configured interval. Cycles use Java 21 virtual threads; each service has at most one active cycle, and at most 16 HTTP requests are allowed at a time across the monitor. Health checks and distinct metrics endpoints are fetched sequentially within a service. Missed ticks during an active cycle are skipped rather than queued. Requests do not follow redirects. Metrics sharing a scrape endpoint use the same HTTP response in a cycle.
-- The HTTP request deadline includes receiving the body. `tlsVerify: false` opts into an insecure TLS client (certificate and hostname verification disabled); leave verification enabled for real services and secrets. The Java HTTP client reserves `Host`, `Connection`, `Content-Length`, `Expect` and `Upgrade`; these headers are rejected at startup with a safe diagnostic. `Authorization` is supplied only through `authRef`.
+- The request deadline includes reading the body. Monitoring limits each health or metrics payload it parses to 4 MiB, including chunked responses. An oversized payload gives `INVALID_RESPONSE`. A status outside 100–599 also gives `INVALID_RESPONSE` with a null health HTTP code because there is no valid HTTP status to publish. The cycle continues with the remaining signals.
+- Use HTTPS with `tlsVerify: true` (the default) for `authRef` and environment references in headers. Monitoring treats every such reference as potentially secret. HTTP and `tlsVerify: false` still work for targets without credentials, including the sample mocks. Literal headers must be nonsecret. The Java HTTP client reserves `Host`, `Connection`, `Content-Length`, `Expect` and `Upgrade`; these headers are rejected at startup with a safe diagnostic. `Authorization` is supplied only through `authRef`.
 - `PrometheusSamples` matches the exact sample name and rejects missing, ambiguous, malformed or non-finite matching samples. It does not support PromQL or label selectors.
 - `SnapshotEvaluator` evaluates all/all snapshots when cycles finish and projects stored snapshots for individual scopes without polling or changing timestamps. `null` represents pending, missing metric samples or empty scope, subject to red precedence.
 - Quarkus SmallRye Health is already included in the repository POM. No target-dependent health bean is added, so monitored target failures do not set the monitor's own health status.
@@ -29,4 +30,6 @@ Configuration changes take effect after restart. Latest snapshots are stored in 
 
 ## Tests
 
-`MonitoringLogicTest` covers threshold operators, status priority, scope projection, sample parsing and immutable results. `ConfigLoaderTest` covers the checked-in sample, defaults, malformed configuration and secret resolution. `PollingIntegrationTest` uses local HTTP endpoints and checks independent intervals, timeout, 503 DOWN and contradictory health status. `mvn test` is required with real Maven dependencies before merge.
+`MonitoringLogicTest` covers threshold operators, status priority, scope projection, sample parsing and immutable results. `ConfigLoaderTest` covers the checked-in sample, defaults, malformed configuration and secret resolution. `PollingIntegrationTest` uses local HTTP endpoints and checks independent intervals, timeout before and after headers, connection refusal, malformed and oversized responses, HTTP errors, status recovery and scope reads without polling.
+
+For a full Maven run from `backend/`, the REST test profile currently starts the monitoring observer even with a stub provider. Set `MONITOR_CONFIG_FILE` for that run to a separate test file containing `monitor: {services: []}` to avoid contacting live targets. Restore the intended configuration before starting the application.

@@ -58,6 +58,10 @@ class MonitoringLogicTest {
         assertFalse(SnapshotEvaluator.breached(new Threshold(ThresholdOperator.GT,10),10));
         assertFalse(SnapshotEvaluator.breached(new Threshold(ThresholdOperator.LT,10),10));
     }
+    @Test void longLabelDoesNotExhaustParserStack() throws Exception {
+        String sample = "metric{description=\"" + "a".repeat(32_768) + "\",region=\"east\"} 5";
+        assertEquals(5d, PrometheusSamples.read(sample, "metric"));
+    }
     @Test void exactSamplesAndErrors() throws Exception {
         assertEquals(10.5,PrometheusSamples.read("# TYPE metric gauge\nmetric_other 100\nmetric{label=\"x\"} 1.05e1\n","metric"));
         assertEquals(ErrorType.METRIC_NOT_FOUND,assertThrows(PrometheusSamples.SampleException.class,()->PrometheusSamples.read("metric_other 3","metric")).type);
