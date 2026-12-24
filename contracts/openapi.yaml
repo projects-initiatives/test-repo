@@ -101,7 +101,7 @@ components:
       required: [type, endpoint, outcome, httpStatus, checkedAt, durationMs, error, includedInScope]
       properties:
         type: {type: string, enum: [STARTUP, READINESS, LIVENESS]}
-        endpoint: {type: string, description: Safe endpoint path or URL, without secrets.}
+        endpoint: {type: string, description: "Safe endpoint path or URL, without secrets."}
         outcome:
           type: string
           enum: [UP, DOWN, ERROR, PENDING]
@@ -125,7 +125,7 @@ components:
       properties:
         id: {type: string, description: Stable identifier for a configured watched metric within its service.}
         name: {type: string}
-        endpoint: {type: string, description: Safe endpoint path or URL, without secrets.}
+        endpoint: {type: string, description: "Safe endpoint path or URL, without secrets."}
         type: {type: string, enum: [COUNTER, GAUGE]}
         value: {type: number, format: double, nullable: true, description: Latest finite sampled value; null when missing or failed.}
         unit: {type: string, nullable: true}
