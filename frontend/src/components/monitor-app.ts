@@ -1,65 +1,78 @@
-import { LitElement, css, html } from 'lit';
-import { customElement } from 'lit/decorators.js';
+import { LitElement, html } from 'lit';
+import { customElement, state } from 'lit/decorators.js';
+import { createMonitorApi, MonitorApiError } from '../api/monitor-api';
+import { DEFAULT_MONITOR_FILTERS, type MonitorFilters, type MonitorSnapshot } from '../models/monitor';
+import { monitorHeader, serviceList } from './dashboard';
+import { dashboardStyles } from './dashboard-styles';
+
+const REFRESH_MS = 30_000;
 
 @customElement('monitor-app')
 export class MonitorApp extends LitElement {
-  static styles = css`
-    :host {
-      display: block;
-    }
+  static styles = dashboardStyles;
+  dataSource = createMonitorApi();
 
-    .shell {
-      max-width: 1240px;
-      margin: 32px auto;
-      background-color: var(--hm-layer-surface, #ffffff);
-      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-    }
+  @state() private snapshot?: MonitorSnapshot;
+  @state() private filters: MonitorFilters = DEFAULT_MONITOR_FILTERS;
+  @state() private selectedId?: string;
+  @state() private loading = false;
+  @state() private failure = '';
 
-    .header {
-      border-bottom: 1px solid var(--hm-border-subtle, #e0e0e0);
-      padding: 20px 24px;
-    }
+  private request?: AbortController;
+  private timer?: number;
 
-    h1 {
-      margin: 0;
-      font-size: 24px;
-      font-weight: 600;
-      letter-spacing: -0.2px;
-      color: var(--hm-text-primary, #161616);
-    }
+  connectedCallback() {
+    super.connectedCallback();
+    void this.refresh();
+  }
 
-    .subtitle {
-      margin: 4px 0 0;
-      font-size: 13px;
-      color: var(--hm-text-secondary, #525252);
-    }
+  disconnectedCallback() {
+    window.clearTimeout(this.timer);
+    this.request?.abort();
+    super.disconnectedCallback();
+  }
 
-    .content {
-      padding: 24px;
-      color: var(--hm-text-secondary, #525252);
-    }
-
-    @media (max-width: 800px) {
-      .shell {
-        margin: 0;
+  private refresh = async (changes: Partial<MonitorFilters> = {}) => {
+    const filters = { ...this.filters, ...changes };
+    window.clearTimeout(this.timer);
+    this.request?.abort();
+    const request = new AbortController();
+    this.request = request;
+    this.filters = filters;
+    this.loading = true;
+    this.failure = '';
+    try {
+      const snapshot = await this.dataSource.getSnapshot(filters, request.signal);
+      if (request.signal.aborted) return;
+      this.snapshot = snapshot;
+      this.filters = snapshot.appliedFilters;
+      if (!snapshot.services.some(service => service.id === this.selectedId)) {
+        this.selectedId = undefined;
       }
-
-      .header,
-      .content {
-        padding: 16px;
+    } catch (error) {
+      if (request.signal.aborted) return;
+      this.failure = error instanceof MonitorApiError && error.code === 'HTTP_ERROR'
+        ? error.message : 'Could not refresh services.';
+      if (this.snapshot) this.filters = this.snapshot.appliedFilters;
+    } finally {
+      if (!request.signal.aborted) {
+        this.loading = false;
+        this.timer = window.setTimeout(this.refresh, REFRESH_MS);
       }
     }
-  `;
+  };
 
   render() {
+    const services = this.snapshot?.services;
     return html`
-      <main class="shell">
-        <header class="header">
-          <h1>Health Monitor</h1>
-          <p class="subtitle">Centralized service health and metrics monitoring</p>
-        </header>
-        <section class="content" aria-label="Dashboard status">
-          <p>Frontend workspace initialized. Dashboard components coming next.</p>
+      <main>
+        ${monitorHeader(this.snapshot, this.filters, this.loading, this.refresh, REFRESH_MS / 1000)}
+        ${this.failure ? html`<p role="alert">${this.failure}
+          ${services ? 'Showing the last successful results.' : ''} Try Refresh now.</p>` : ''}
+        <section aria-label="Monitored services" aria-busy=${this.loading}>
+          ${services?.length ? serviceList(services, this.selectedId, id => this.selectedId = this.selectedId === id ? undefined : id)
+            : this.loading ? html`<p role="status">Loading services…</p>`
+            : services ? html`<p>No services configured.</p>` : ''}
         </section>
       </main>
     `;

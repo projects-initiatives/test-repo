@@ -1,28 +1,8 @@
 import type {
-  HealthCheckOutcome,
-  HealthCheckResult,
-  HealthCheckType,
-  MetricCriticality,
-  MetricEvaluationState,
-  MetricThreshold,
-  MetricType,
-  MonitorDataSource,
-  MonitorFilters,
-  MonitorSnapshot,
-  MonitoredService,
-  ServiceStatus,
-  ThresholdOperator,
-  WatchedMetricResult,
+  HealthCheckResult, MonitorDataSource, MonitorFilters, MonitorSnapshot,
+  MonitoredService, WatchedMetricResult,
 } from '../models/monitor';
 import { MockMonitorApi } from '../mocks/mock-monitor-data';
-
-/**
- * PROVISIONAL REST API CLIENT (DRAFT)
- *
- * The backend REST contract is not yet finalized with the backend team.
- * All endpoint paths, query parameter names, and raw JSON DTO mappings
- * live in this module so UI components stay decoupled from backend DTO changes.
- */
 
 export type MonitorApiErrorCode = 'HTTP_ERROR' | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
 
@@ -38,161 +18,115 @@ export class MonitorApiError extends Error {
   }
 }
 
-export interface ProvisionalHealthCheckDto {
-  type: HealthCheckType;
-  endpoint: string;
-  outcome: HealthCheckOutcome;
-  lastCheckedAt: string;
-  durationMs?: number | null;
-  error?: string | null;
+function invalid(): never {
+  throw new MonitorApiError('Invalid services response.', 'INVALID_RESPONSE');
 }
 
-export interface ProvisionalMetricThresholdDto {
-  operator: ThresholdOperator;
-  value: number;
-  unit?: string | null;
-  window?: string | null;
-  formatted?: string;
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) invalid();
+  return value as Record<string, unknown>;
 }
 
-export interface ProvisionalMetricDto {
-  name: string;
-  endpoint?: string;
-  type: MetricType;
-  value?: number | null;
-  unit?: string | null;
-  formattedValue?: string;
-  threshold: ProvisionalMetricThresholdDto;
-  criticality: MetricCriticality;
-  state: MetricEvaluationState;
-  lastSampledAt: string;
-  error?: string | null;
+function string(value: unknown) {
+  return typeof value === 'string' ? value : invalid();
 }
 
-export interface ProvisionalServiceDto {
-  id: string;
-  name: string;
-  baseUrl: string;
-  port?: number | null;
-  pollingInterval: string;
-  status: ServiceStatus;
-  summaryReason: string;
-  statusExplanation: string;
-  lastEvaluatedAt: string;
-  healthChecks: ProvisionalHealthCheckDto[];
-  metrics: ProvisionalMetricDto[];
+function number(value: unknown) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : invalid();
 }
 
-export interface ProvisionalSnapshotDto {
-  services: ProvisionalServiceDto[];
-  appliedFilters?: Partial<MonitorFilters>;
-  refreshedAt?: string;
+function choice<const T extends string>(value: unknown, ...allowed: T[]): T {
+  return allowed.find(option => option === value) ?? invalid();
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+function list<T>(value: unknown, parse: (item: unknown) => T, required = false): T[] {
+  if (!Array.isArray(value) || (required && !value.length)) invalid();
+  return value.map(parse);
 }
 
-function mapHealthCheckDto(dto: unknown): HealthCheckResult {
-  if (!isRecord(dto) || typeof dto.type !== 'string' || typeof dto.endpoint !== 'string') {
-    throw new MonitorApiError('Invalid health check item in API response.', 'INVALID_RESPONSE');
-  }
+function time(value: unknown) {
+  if (value === null) return null;
+  const iso = string(value);
+  return iso.endsWith('Z') && Number.isFinite(Date.parse(iso)) ? iso : invalid();
+}
+
+function integer(value: unknown, minimum: number, maximum = Number.MAX_SAFE_INTEGER) {
+  const n = number(value);
+  return Number.isInteger(n) && n >= minimum && n <= maximum ? n : invalid();
+}
+
+function signal(dto: Record<string, unknown>) {
+  if (typeof dto.includedInScope !== 'boolean') invalid();
+  const error = dto.error === null ? null : record(dto.error);
+  const category = error && choice(error.category, 'UNREACHABLE', 'TIMEOUT', 'INVALID_RESPONSE',
+    'HTTP_ERROR', 'METRIC_NOT_FOUND', 'AMBIGUOUS_METRIC');
   return {
-    type: dto.type as HealthCheckType,
-    endpoint: dto.endpoint,
-    outcome: dto.outcome as HealthCheckOutcome,
-    lastCheckedAt: String(dto.lastCheckedAt ?? ''),
-    durationMs: typeof dto.durationMs === 'number' ? dto.durationMs : null,
-    error: typeof dto.error === 'string' ? dto.error : null,
+    endpoint: string(dto.endpoint),
+    includedInScope: dto.includedInScope,
+    durationMs: dto.durationMs === null ? null : integer(dto.durationMs, 0),
+    error: error && `${category}: ${string(error.message)}`,
   };
 }
 
-function mapMetricDto(dto: unknown): WatchedMetricResult {
-  if (!isRecord(dto) || typeof dto.name !== 'string' || !isRecord(dto.threshold)) {
-    throw new MonitorApiError('Invalid metric item in API response.', 'INVALID_RESPONSE');
-  }
-  const thresholdDto = dto.threshold;
-  if (typeof thresholdDto.operator !== 'string' || typeof thresholdDto.value !== 'number') {
-    throw new MonitorApiError('Invalid metric threshold in API response.', 'INVALID_RESPONSE');
-  }
-  const threshold: MetricThreshold = {
-    operator: thresholdDto.operator as ThresholdOperator,
-    value: thresholdDto.value,
-    unit: typeof thresholdDto.unit === 'string' ? thresholdDto.unit : null,
-    window: typeof thresholdDto.window === 'string' ? thresholdDto.window : null,
-    formatted: typeof thresholdDto.formatted === 'string' ? thresholdDto.formatted : undefined,
-  };
-
+function healthCheck(value: unknown): HealthCheckResult {
+  const dto = record(value);
+  const types = { STARTUP: 'startup', READINESS: 'readiness', LIVENESS: 'liveness' } as const;
   return {
-    name: dto.name,
-    endpoint: typeof dto.endpoint === 'string' ? dto.endpoint : undefined,
-    type: dto.type as MetricType,
-    value: typeof dto.value === 'number' ? dto.value : null,
-    unit: typeof dto.unit === 'string' ? dto.unit : null,
-    formattedValue: typeof dto.formattedValue === 'string' ? dto.formattedValue : undefined,
-    threshold,
-    criticality: dto.criticality as MetricCriticality,
-    state: dto.state as MetricEvaluationState,
-    lastSampledAt: String(dto.lastSampledAt ?? ''),
-    error: typeof dto.error === 'string' ? dto.error : null,
+    ...signal(dto),
+    type: types[choice(dto.type, 'STARTUP', 'READINESS', 'LIVENESS')],
+    outcome: choice(dto.outcome, 'UP', 'DOWN', 'ERROR', 'PENDING'),
+    lastCheckedAt: time(dto.checkedAt),
+    httpStatus: dto.httpStatus === null ? null : integer(dto.httpStatus, 100, 599),
   };
 }
 
-function mapServiceDto(dto: unknown): MonitoredService {
-  if (
-    !isRecord(dto) ||
-    typeof dto.id !== 'string' ||
-    typeof dto.name !== 'string' ||
-    typeof dto.baseUrl !== 'string' ||
-    typeof dto.status !== 'string' ||
-    !Array.isArray(dto.healthChecks) ||
-    !Array.isArray(dto.metrics)
-  ) {
-    throw new MonitorApiError('Invalid service item in API response.', 'INVALID_RESPONSE');
-  }
-
+function metric(value: unknown): WatchedMetricResult {
+  const dto = record(value);
   return {
-    id: dto.id,
-    name: dto.name,
-    baseUrl: dto.baseUrl,
-    port: typeof dto.port === 'number' ? dto.port : null,
-    pollingInterval: String(dto.pollingInterval ?? ''),
-    status: dto.status as ServiceStatus,
-    summaryReason: String(dto.summaryReason ?? ''),
-    statusExplanation: String(dto.statusExplanation ?? ''),
-    lastEvaluatedAt: String(dto.lastEvaluatedAt ?? ''),
-    healthChecks: dto.healthChecks.map(mapHealthCheckDto),
-    metrics: dto.metrics.map(mapMetricDto),
+    ...signal(dto),
+    id: string(dto.id),
+    name: string(dto.name),
+    type: choice(dto.type, 'COUNTER', 'GAUGE') === 'COUNTER' ? 'Counter' : 'Gauge',
+    criticality: choice(dto.criticality, 'RED', 'AMBER') === 'RED' ? 'red' : 'amber',
+    value: dto.value === null ? null : number(dto.value),
+    unit: dto.unit === null ? null : string(dto.unit),
+    thresholds: list(dto.thresholds, item => {
+      const limit = record(item);
+      return { operator: choice(limit.operator, '>', '>=', '<', '<='), value: number(limit.value) };
+    }, true),
+    state: choice(dto.result, 'OK', 'AMBER', 'RED', 'ERROR', 'PENDING'),
+    lastSampledAt: time(dto.sampledAt),
   };
 }
 
-export function mapSnapshotDto(
-  dto: unknown,
-  requestedFilters: MonitorFilters,
-): MonitorSnapshot {
-  if (!isRecord(dto) || !Array.isArray(dto.services)) {
-    throw new MonitorApiError(
-      'Invalid monitor snapshot payload: expected an object with a services array.',
-      'INVALID_RESPONSE',
-    );
-  }
-
-  const applied = isRecord(dto.appliedFilters) ? dto.appliedFilters : undefined;
-
+function service(value: unknown): MonitoredService {
+  const dto = record(value);
   return {
-    services: dto.services.map(mapServiceDto),
+    id: string(dto.id),
+    name: string(dto.name),
+    baseUrl: string(dto.baseUrl),
+    pollingInterval: `${integer(dto.intervalSeconds, 1)}s`,
+    status: dto.status === null ? null : choice(dto.status, 'GREEN', 'AMBER', 'RED'),
+    summaryReason: string(dto.reason),
+    statusExplanation: string(dto.reason),
+    lastCheckedAt: time(dto.lastCheckedAt),
+    lastEvaluatedAt: time(dto.lastEvaluatedAt),
+    healthChecks: list(dto.healthChecks, healthCheck, true),
+    metrics: list(dto.metrics, metric),
+  };
+}
+
+// Only the API adapter knows the wire format in contracts/openapi.yaml.
+export function mapSnapshotDto(value: unknown): MonitorSnapshot {
+  const dto = record(value);
+  const scope = record(dto.scope);
+  return {
+    services: list(dto.services, service),
     appliedFilters: {
-      healthCheckType:
-        (applied?.healthCheckType as MonitorFilters['healthCheckType'] | undefined) ??
-        requestedFilters.healthCheckType,
-      metricCriticality:
-        (applied?.metricCriticality as MonitorFilters['metricCriticality'] | undefined) ??
-        requestedFilters.metricCriticality,
+      healthCheckType: choice(scope.healthType, 'all', 'startup', 'readiness', 'liveness'),
+      metricCriticality: choice(scope.criticality, 'all', 'amber', 'red'),
     },
-    refreshedAt:
-      typeof dto.refreshedAt === 'string' && dto.refreshedAt.length > 0
-        ? dto.refreshedAt
-        : new Date().toISOString(),
+    refreshedAt: new Date().toISOString(),
   };
 }
 
@@ -207,10 +141,10 @@ export class HttpMonitorApi implements MonitorDataSource {
 
   async getSnapshot(filters: MonitorFilters, signal?: AbortSignal): Promise<MonitorSnapshot> {
     const params = new URLSearchParams({
-      healthCheckType: filters.healthCheckType,
-      metricCriticality: filters.metricCriticality,
+      healthType: filters.healthCheckType,
+      criticality: filters.metricCriticality,
     });
-    const url = `${this.baseUrl}/services?${params.toString()}`;
+    const url = `${this.baseUrl}/v1/services?${params.toString()}`;
 
     let response: Response;
     try {
@@ -232,11 +166,10 @@ export class HttpMonitorApi implements MonitorDataSource {
     }
 
     if (!response.ok) {
-      throw new MonitorApiError(
-        `Monitor API returned HTTP ${response.status}`,
-        'HTTP_ERROR',
-        response.status,
-      );
+      const body = await response.json().catch(() => null);
+      const message = (response.status === 400 || response.status === 500) &&
+        typeof body?.message === 'string' && body.message.trim() ? body.message : `Monitor API returned HTTP ${response.status}`;
+      throw new MonitorApiError(message, 'HTTP_ERROR', response.status);
     }
 
     let payload: unknown;
@@ -246,19 +179,14 @@ export class HttpMonitorApi implements MonitorDataSource {
       throw new MonitorApiError('Failed to parse Monitor API JSON response.', 'INVALID_RESPONSE');
     }
 
-    return mapSnapshotDto(payload, filters);
+    return mapSnapshotDto(payload);
   }
 }
 
-/**
- * Factory for the active MonitorDataSource.
- *
- * Defaults to MockMonitorApi while backend REST endpoints are not yet available.
- * Set `VITE_USE_MOCKS=false` (and optionally `VITE_API_BASE_URL`) to use HttpMonitorApi.
- */
 export function createMonitorApi(): MonitorDataSource {
-  if (import.meta.env.VITE_USE_MOCKS === 'false') {
-    return new HttpMonitorApi(import.meta.env.VITE_API_BASE_URL || '/api');
+  const mocks = import.meta.env.VITE_USE_MOCKS;
+  if (mocks === 'true' || (mocks === undefined && import.meta.env.DEV)) {
+    return new MockMonitorApi();
   }
-  return new MockMonitorApi();
+  return new HttpMonitorApi(import.meta.env.VITE_API_BASE_URL || '/api');
 }
