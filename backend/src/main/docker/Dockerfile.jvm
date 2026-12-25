@@ -1,0 +1,23 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /build/frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund
+COPY frontend/ ./
+COPY contracts/examples/ ../contracts/examples/
+RUN npm run build
+
+FROM maven:3.9-eclipse-temurin-21 AS backend
+WORKDIR /build/backend
+COPY backend/pom.xml ./
+COPY backend/src/main/ src/main/
+COPY contracts/openapi.yaml ../contracts/openapi.yaml
+COPY --from=frontend /build/frontend/dist/ src/main/resources/META-INF/resources/
+RUN --mount=type=cache,target=/root/.m2/repository mvn -B -ntp -Dmaven.test.skip=true clean package
+
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+COPY --from=backend /build/backend/target/quarkus-app/ ./
+ENV MONITOR_CONFIG_FILE=/config/services.yaml
+USER 10001:10001
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "quarkus-run.jar"]
