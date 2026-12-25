@@ -3,7 +3,7 @@ import filtered from '../../contracts/examples/services-filtered.json';
 import incomplete from '../../contracts/examples/services-incomplete.json';
 import empty from '../../contracts/examples/empty.json';
 import { describe, expect, it, vi } from 'vitest';
-import { HttpMonitorApi, mapSnapshotDto } from '../src/api/monitor-api';
+import { createMonitorApi, HttpMonitorApi, mapSnapshotDto } from '../src/api/monitor-api';
 import { MockMonitorApi } from '../src/mocks/mock-monitor-data';
 import { DEFAULT_MONITOR_FILTERS } from '../src/models/monitor';
 
@@ -89,6 +89,10 @@ describe('MockMonitorApi', () => {
 });
 
 describe('HttpMonitorApi', () => {
+  it('uses HttpMonitorApi by default in createMonitorApi()', () => {
+    expect(createMonitorApi()).toBeInstanceOf(HttpMonitorApi);
+  });
+
   it('sends v1 query parameters and uses the returned scope and client refresh time', async () => {
     const mockFetch = vi.fn<typeof fetch>().mockResolvedValue(Response.json(filtered));
     const { signal } = new AbortController();

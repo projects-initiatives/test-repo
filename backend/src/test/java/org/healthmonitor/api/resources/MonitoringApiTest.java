@@ -47,8 +47,9 @@ class MonitoringApiTest {
             try {
                 // Only write to this build's target directory, never an operator-supplied path.
                 var pathInBuild = Path.of(Targets.class.getProtectionDomain().getCodeSource().getLocation().toURI())
-                        .getParent().resolve("monitor-integration.yaml");
-                if (!pathInBuild.toString().equals(System.getenv("MONITOR_CONFIG_FILE"))) {
+                        .getParent().resolve("monitor-integration.yaml").toAbsolutePath().normalize();
+                String configured = System.getenv("MONITOR_CONFIG_FILE");
+                if (configured == null || !pathInBuild.equals(Path.of(configured).toAbsolutePath().normalize())) {
                     throw new IllegalStateException("Run the integration test with Maven Surefire");
                 }
                 config = pathInBuild;

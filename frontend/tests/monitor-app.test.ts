@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import '../src/components/monitor-app';
+import { MockMonitorApi } from '../src/mocks/mock-monitor-data';
 
 describe('monitor-app', () => {
   afterEach(() => {
@@ -12,6 +13,7 @@ describe('monitor-app', () => {
 
   it('renders the Health Monitor heading', async () => {
     const el = document.createElement('monitor-app');
+    el.dataSource = new MockMonitorApi({ delayMs: 0 });
     document.body.appendChild(el);
     await el.updateComplete;
 

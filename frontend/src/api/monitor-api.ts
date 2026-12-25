@@ -184,8 +184,7 @@ export class HttpMonitorApi implements MonitorDataSource {
 }
 
 export function createMonitorApi(): MonitorDataSource {
-  const mocks = import.meta.env.VITE_USE_MOCKS;
-  if (mocks === 'true' || (mocks === undefined && import.meta.env.DEV)) {
+  if (import.meta.env.VITE_USE_MOCKS === 'true') {
     return new MockMonitorApi();
   }
   return new HttpMonitorApi(import.meta.env.VITE_API_BASE_URL || '/api');
