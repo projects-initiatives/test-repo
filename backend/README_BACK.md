@@ -6,8 +6,10 @@ Use Java 21 and Maven. Start in the repository root.
 
 ```bash
 cd backend
-mvn quarkus:dev
+MONITOR_CONFIG_FILE=../services.yaml mvn quarkus:dev
 ```
+
+Monitoring reads one YAML document at startup. The default is `services.yaml` in the process working directory. From `backend/`, use `../services.yaml` for the Flight example or an absolute path. Restart after editing the file. Missing or invalid configuration prevents startup.
 
 - [GET /api/v1/services](http://localhost:8080/api/v1/services) returns the latest snapshots without starting a poll.
 - [OpenAPI](http://localhost:8080/q/openapi) serves the [shared contract](../contracts/openapi.yaml). Maven packages this file as `META-INF/openapi.yaml`. Keep the sibling `contracts/` directory available when building.
@@ -24,15 +26,15 @@ curl -i 'http://localhost:8080/api/v1/services?criticality=invalid'
 curl -H 'Accept: application/json' http://localhost:8080/q/openapi
 ```
 
-Monitoring is currently a scaffold. Valid requests return HTTP 200 with the effective scope and an empty `services` array until Monitoring publishes snapshots. See the [examples](../contracts/examples/) for populated responses.
+The API returns every configured service. Signals start as PENDING. Polling updates snapshots independently of GET. A failed target remains in the HTTP 200 response. Excluded checks and metrics stay visible with `includedInScope: false`. See the [examples](../contracts/examples/) for populated responses.
 
 ### Tests and production build
 
-From `backend/`, run `mvn test` for tests or `mvn verify` for tests and a full build. To build and start the packaged application, stop dev mode first.
+From `backend/`, stop dev mode and run the following commands. Maven tests use isolated local targets and require no operator configuration or external services.
 
 ```bash
-mvn clean package
-java -jar target/quarkus-app/quarkus-run.jar
+mvn clean verify
+MONITOR_CONFIG_FILE=../services.yaml java -jar target/quarkus-app/quarkus-run.jar
 ```
 
 The packaged application exposes the REST API and OpenAPI on port 8080. Swagger UI is disabled in production by default.

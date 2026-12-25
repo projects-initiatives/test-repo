@@ -5,6 +5,9 @@ import org.healthmonitor.model.Scope;
 import org.healthmonitor.model.Threshold;
 import org.healthmonitor.model.enums.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -15,6 +18,32 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.healthmonitor.monitoring.MonitorConfig.*;
 
 class PollingIntegrationTest {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "aCcEpT")
+    void onlyMetricsDefaultToPrometheusText(String headerName) throws Exception {
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        var received = new ConcurrentHashMap<String, List<String>>();
+        server.createContext("/", ex -> {
+            String path = ex.getRequestURI().getPath();
+            received.put(path, List.copyOf(ex.getRequestHeaders().getOrDefault("Accept", List.of())));
+            reply(ex, 200, path.equals("/metrics") ? "active 1\n" : "{\"status\":\"UP\"}");
+        });
+        server.start();
+        var monitor = new MonitoringService();
+        try {
+            String override = "text/plain; version=0.0.4";
+            var connection = new Connection(2, true, headerName == null ? Map.of() : Map.of(headerName, override));
+            var base = URI.create("http://127.0.0.1:" + server.getAddress().getPort());
+            var target = new Service("target", "Target", base, 60, connection,
+                    List.of(new Health(HealthType.LIVENESS, "/live")), List.of(metric("active", MetricType.GAUGE)));
+            monitor.initialize(new MonitorConfig(List.of(target)));
+            await(() -> monitor.getSnapshots(SnapshotEvaluator.ALL).getFirst().lastCheckedAt() != null);
+            assertEquals(headerName == null ? List.of() : List.of(override), received.get("/live"));
+            assertEquals(List.of(headerName == null ? "text/plain" : override), received.get("/metrics"));
+        } finally { monitor.stop(); server.stop(0); }
+    }
+
     @Test void independentIntervalsTimeoutAndHttpStatus() throws Exception {
         var server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         var executor = Executors.newCachedThreadPool();

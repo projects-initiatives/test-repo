@@ -2,18 +2,20 @@
 
 [OpenAPI](openapi.yaml) is authoritative for the Lit client. [Configuration](configuration.md)
 defines the operator input. The Java sources under `backend/src/main/java/org/healthmonitor`
-define the in-process boundary. This contract describes the target behavior. The current
-MonitoringService is a scaffold and the services endpoint is not yet implemented.
+define the in-process boundary.
 
-One Quarkus application hosts Monitoring, REST and the static Lit build in one image
-(ARCH-01–05). No internal HTTP calls or historical database are needed.
+Monitoring and REST run in one Quarkus application. In production, Quarkus injects
+`MonitoringService` as the `MonitoringDataProvider` for `GET /api/v1/services`.
+The endpoint reads the latest in-memory snapshots without triggering a poll.
+Packaging the static Lit build in the same image is a separate delivery requirement (ARCH-02).
 
 ## Developer 1 — Monitoring
 
-Start with Quarkus, validate YAML, initialize all configured results as PENDING and
-schedule polling independently of REST requests. Implement
+At Quarkus startup, `monitoring.MonitoringService` validates the YAML, initializes
+all configured results as PENDING and schedules polling independently of REST requests.
+It implements
 [`model.contract.MonitoringDataProvider`](../backend/src/main/java/org/healthmonitor/model/contract/MonitoringDataProvider.java)
-in `monitoring.MonitoringService`.
+with the following method.
 
 ```java
 List<ServiceSnapshot> getSnapshots(Scope scope);
@@ -35,7 +37,7 @@ evaluation diagnostics. The monitor's own health is independent of targets (OPS-
 ### Signal and error rules (EVAL-01, EVAL-08)
 
 - Health endpoints return a JSON object with a top-level status. A valid 200 UP is UP.
-  A valid DOWN with 200 or 503 is DOWN. Preserve the HTTP code. Other HTTP statuses
+  A valid DOWN with 200 or 503 is DOWN. Preserve the HTTP code. Other valid HTTP statuses
   yield ERROR with HTTP_ERROR. Malformed or contradictory 200/503 health responses
   yield ERROR with INVALID_RESPONSE. A 503 carrying a valid DOWN is a confirmed failure.
 - Metrics require HTTP 200 and a finite matching sample as specified in
@@ -49,7 +51,9 @@ evaluation diagnostics. The monitor's own health is independent of targets (OPS-
 - Before a first attempt, PENDING has null time, duration, HTTP code and error where
   applicable. Metric value is null for PENDING and ERROR. A completed attempt always
   has a timestamp and nonnegative duration, including failure. Zero is a real duration.
-  A health HTTP code is null if no response was received.
+  `httpStatus` is null when no valid HTTP status code (100–599) is available.
+  For example, a code of 600 yields ERROR with INVALID_RESPONSE and a null
+  `httpStatus`. A timeout after valid response headers preserves the received code.
 
 ### Scope and priority (EVAL-02–07, EVAL-09)
 
@@ -74,8 +78,9 @@ for null. Never count excluded failures in the explanation.
 
 ## Developer 2 — REST
 
-Implement `GET /api/v1/services` in `api.resources`. Validate decoded query keys and
-values before constructing Scope. Require exact lowercase values without trimming.
+`api.resources.HealthMonitorResource` serves `GET /api/v1/services`. It validates
+decoded query keys and values before constructing `Scope`. Values must be lowercase
+and match exactly, without trimming.
 Each absent parameter independently defaults to `all`. Reject unknown keys, repeated
 keys, empty or unsupported values with HTTP 400 and `api.ApiError(message)`.
 
@@ -84,12 +89,13 @@ keys, empty or unsupported values with HTTP 400 and `api.ApiError(message)`.
 | healthType | all, startup, readiness, liveness | HealthScope.ALL, STARTUP, READINESS, LIVENESS |
 | criticality | all, amber, red | CriticalityScope.ALL, AMBER, RED |
 
-Call the provider once. Return HTTP 200 and
-`new ServicesResponse(scope, provider.getSnapshots(scope))` from package `api`.
-Include failed targets and return an empty services array for zero configured services.
-Unexpected internal failures give HTTP 500 and a safe ApiError. The REST developer
-chooses parameter binding and exception handling. Query decoding is separate from Jackson.
-Use a provider stub with the examples for independent development.
+For each valid request, the resource calls `provider.getSnapshots(scope)` once
+and returns HTTP 200 with an `api.ServicesResponse`. Failed targets remain in
+`services`. With zero configured services, the array is empty. Unexpected provider
+failures return HTTP 500 with a safe `ApiError`.
+
+Only the isolated REST tests use `StubProvider` with the contract examples.
+Integration tests run the real `MonitoringService`.
 
 ### Field sources and wire format
 
@@ -138,5 +144,8 @@ independent fixtures, not a chronological sequence.
 
 ## Integration
 
-Run `mvn test` with Java 21 from `backend/`. Review contract, fixture and model changes
-together. Integrate shared changes from `feat/backend` into `main` for all three developers.
+From `backend/` with Java 21, run `mvn clean verify`. Tests need no operator
+configuration. To start Quarkus in dev mode from that directory, set
+`MONITOR_CONFIG_FILE=../services.yaml` and run `mvn quarkus:dev`.
+See the [Backend guide](../backend/README_BACK.md) for request examples and the
+[Monitoring guide](../backend/MONITORING.md) for PowerShell instructions.

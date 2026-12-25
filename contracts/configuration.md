@@ -64,13 +64,25 @@ These settings apply to every health and metrics request for the service.
 | headers | Mapping of HTTP header names to nonsecret strings or environment references | Empty mapping |
 | authRef | Environment reference to a bearer token | No authentication |
 
-An environment reference is the whole string `${NAME}` where NAME matches
-`[A-Za-z_][A-Za-z0-9_]*`. Require a nonblank value. Resolve only in these connection
-fields. Header names must be valid HTTP tokens, unique ignoring case. Reject CR/LF in
-values, including resolved values. Reserve Authorization for authRef, which produces
-`Authorization: Bearer <token>`. Never commit credentials. Use references for all
-sensitive headers and HTTPS with verification for secrets. Never expose references,
-resolved values, headers or raw response bodies in public fields or diagnostics.
+Header names must be valid HTTP tokens and unique regardless of case. The loader
+rejects `Host`, `Connection`, `Content-Length`, `Expect` and `Upgrade` because the
+Java HTTP client manages them. Use `authRef` for `Authorization: Bearer <token>`.
+Setting `Authorization` directly in `headers` fails startup validation.
+Header values must be nonblank, contain no CR or LF after resolution and pass
+the Java HTTP client's header validation.
+
+Use literal values only for nonsecret headers. An environment reference must
+occupy the entire value (`${NAME}`), where NAME matches `[A-Za-z_][A-Za-z0-9_]*`
+and the environment variable has a nonblank value. Monitoring resolves references
+only in `authRef` and `headers`. Both `authRef` and **any** header reference require
+an HTTPS origin with `tlsVerify: true` (the default). Otherwise startup fails.
+Never commit credentials or expose references, resolved values, headers or raw
+response bodies in public fields or diagnostics.
+
+Metrics requests default to `Accept: text/plain` for Prometheus text. Health
+requests have no default `Accept` header. An explicit `Accept` in `headers`
+(any casing) applies to both request types and replaces the metrics default
+without adding a duplicate. The parser does not support OpenMetrics exemplars.
 
 ```yaml
 connection:

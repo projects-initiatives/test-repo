@@ -109,7 +109,7 @@ components:
             A valid DOWN response (including HTTP 503) is DOWN. Failed calls
             are ERROR with an error object. PENDING has null httpStatus,
             checkedAt and durationMs. Only ERROR has a non-null error.
-        httpStatus: {type: integer, format: int32, nullable: true, minimum: 100, maximum: 599, description: Null only if no HTTP response was received.}
+        httpStatus: {type: integer, format: int32, nullable: true, minimum: 100, maximum: 599, description: Null when no valid HTTP status code (100–599) is available.}
         checkedAt: {type: string, format: date-time, nullable: true, description: Time of the latest attempt including failures.}
         durationMs: {type: integer, format: int64, minimum: 0, nullable: true, description: Null only before the first attempt.}
         error: {$ref: '#/components/schemas/CheckError'}

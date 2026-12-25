@@ -24,7 +24,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +43,12 @@ class HealthMonitorResourceTest {
     StubProvider stub;
 
     public static class Profile implements QuarkusTestProfile {
+        @Override
+        public boolean disableApplicationLifecycleObservers() {
+            // The alternative replaces CDI injection but does not suppress StartupEvent.
+            return true;
+        }
+
         @Override
         public Set<Class<?>> getEnabledAlternatives() {
             return Set.of(StubProvider.class);
@@ -79,7 +84,7 @@ class HealthMonitorResourceTest {
     @CsvSource({"empty.json, ''", "services.json, ''", "services-incomplete.json, ''",
             "services-filtered.json, ?criticality=red"})
     void returnsProviderDataUnchanged(String file, String query) {
-        var json = mapper.readTree(Path.of("..", "contracts", "examples", file).toFile());
+        var json = mapper.readTree(getClass().getResourceAsStream("/examples/" + file));
         var expected = mapper.treeToValue(json, ServicesResponse.class);
         installProvider(scope -> expected.services());
 

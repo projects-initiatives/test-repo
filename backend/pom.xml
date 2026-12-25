@@ -113,6 +113,17 @@
                 <targetPath>META-INF</targetPath>
             </resource>
         </resources>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../contracts</directory>
+                <includes>
+                    <include>examples/*.json</include>
+                </includes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>io.quarkus.platform</groupId>
@@ -144,7 +155,11 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${surefire-plugin.version}</version>
                 <configuration>
+                    <environmentVariables>
+                        <MONITOR_CONFIG_FILE>${project.build.directory}/monitor-integration.yaml</MONITOR_CONFIG_FILE>
+                    </environmentVariables>
                     <systemPropertyVariables>
+                        <quarkus.http.test-port>0</quarkus.http.test-port>
                         <java.util.logging.manager>
                             org.jboss.logmanager.LogManager
                         </java.util.logging.manager>

@@ -117,7 +117,12 @@ public class MonitoringService implements MonitoringDataProvider {
             permits.acquire(); acquired = true;
             start = System.nanoTime();
             var builder = HttpRequest.newBuilder(s.origin().resolve(path)).GET().timeout(Duration.ofSeconds(s.connection().timeoutSeconds()));
-            s.connection().headers().forEach(builder::header);
+            var headers = s.connection().headers();
+            headers.forEach(builder::header);
+            // Quarkus may otherwise return OpenMetrics exemplars instead of Prometheus text.
+            if (!healthCheck && headers.keySet().stream().noneMatch("Accept"::equalsIgnoreCase)) {
+                builder.header("Accept", "text/plain");
+            }
             var client = s.connection().tlsVerify() ? secure : insecure;
             future = client.sendAsync(builder.build(), info -> {
                 // A non-HTTP status is not a representable response code in HealthCheckResult.
