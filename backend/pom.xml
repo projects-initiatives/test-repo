@@ -56,6 +56,12 @@
             <artifactId>quarkus-config-yaml</artifactId>
         </dependency>
 
+        <!-- Monitoring reads and validates the separate operator YAML document. -->
+        <dependency>
+            <groupId>org.yaml</groupId>
+            <artifactId>snakeyaml</artifactId>
+        </dependency>
+
         <!-- Configuration validation -->
         <dependency>
             <groupId>io.quarkus</groupId>
@@ -95,6 +101,29 @@
     </dependencies>
 
     <build>
+        <resources>
+            <resource>
+                <directory>src/main/resources</directory>
+            </resource>
+            <resource>
+                <directory>${project.basedir}/../contracts</directory>
+                <includes>
+                    <include>openapi.yaml</include>
+                </includes>
+                <targetPath>META-INF</targetPath>
+            </resource>
+        </resources>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>${project.basedir}/../contracts</directory>
+                <includes>
+                    <include>examples/*.json</include>
+                </includes>
+            </testResource>
+        </testResources>
         <plugins>
             <plugin>
                 <groupId>io.quarkus.platform</groupId>
@@ -126,7 +155,11 @@
                 <artifactId>maven-surefire-plugin</artifactId>
                 <version>${surefire-plugin.version}</version>
                 <configuration>
+                    <environmentVariables>
+                        <MONITOR_CONFIG_FILE>${project.build.directory}/monitor-integration.yaml</MONITOR_CONFIG_FILE>
+                    </environmentVariables>
                     <systemPropertyVariables>
+                        <quarkus.http.test-port>0</quarkus.http.test-port>
                         <java.util.logging.manager>
                             org.jboss.logmanager.LogManager
                         </java.util.logging.manager>

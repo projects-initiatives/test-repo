@@ -1,0 +1,24 @@
+# Only send the inputs used by the production build.
+**
+!frontend/package.json
+!frontend/package-lock.json
+!frontend/index.html
+!frontend/tsconfig.json
+!frontend/vite.config.ts
+!frontend/src/**
+!frontend/public/**
+!frontend/tests/**
+!contracts/examples/*.json
+!contracts/openapi.yaml
+!backend/pom.xml
+!backend/src/main/java/**
+!backend/src/main/resources/**
+
+**/.env*
+**/.npmrc
+**/node_modules
+**/*.key
+**/*.pem
+**/*.p12
+**/*.jks
+backend/src/main/resources/META-INF/resources/**

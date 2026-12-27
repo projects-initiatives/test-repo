@@ -17,3 +17,5 @@ logs/
 *.iml
 # Os
 .DS_Store
+# Local API draft
+/frontend/API_CONTRACT_DRAFT.md
