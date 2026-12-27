@@ -17,7 +17,9 @@ RUN --mount=type=cache,target=/root/.m2/repository mvn -B -ntp -Dmaven.test.skip
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 COPY --from=backend /build/backend/target/quarkus-app/ ./
+COPY services.yaml /config/services.yaml
 ENV MONITOR_CONFIG_FILE=/config/services.yaml
+ENV QUARKUS_HTTP_HOST=127.0.0.1
 USER 10001:10001
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "quarkus-run.jar"]

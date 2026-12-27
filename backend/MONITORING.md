@@ -13,7 +13,62 @@ mvn "-Dtest=ConfigLoaderTest,MonitoringLogicTest,PollingIntegrationTest" test
 mvn quarkus:dev
 ```
 
-The existing `services.yaml` is unchanged. For a local three-target example use `$env:MONITOR_CONFIG_FILE = "../services-mocks.yaml"` before starting Quarkus. It polls flight (8081) every 10 seconds, weather (8082) every 20 seconds and city (8083) every 30 seconds. The latter two entries use health checks only; flight also has the two watched metrics from the shared example. Intervals are illustrative operator choices. A target that is not running is reported as failed without preventing the monitor from starting. Quarkus' own `/q/health/live` and `/q/health/ready` belong to the monitor, not its targets. The mock repository requires Docker or Podman for its Kafka and PostgreSQL Dev Services; see its README and `run-all.sh` for instructions. Use separate terminals/processes for the mock services and the monitor.
+The root `services.yaml` polls Flight, Weather and City every 3, 4 and 5 seconds respectively. All three expose health checks and Prometheus metrics. An unavailable target stays visible with errors. The monitor has its own readiness and liveness probes.
+
+For regression tests, `services-ibm-test.yaml` preserves the IBM demo settings. The older `services-mocks.yaml` uses 10, 20 and 30 second intervals and watches metrics only on Flight. See the [Linux demo](#ibm-demo) for startup instructions.
+
+## IBM Demo
+
+This Linux demo uses [the original IBM mocks](https://github.com/projects-initiatives/health-monitoring-mock-services/tree/955f68c1bf726273026879d4d430fdaaaee0a35d)
+with the root configuration. Use JDK 21, Maven 3.9
+and Docker for PostgreSQL and Kafka Dev Services. Flight generates synthetic
+data. Weather still contacts Open-Meteo.
+
+Start each terminal in the Health Monitor root. Skip the clone if the mocks
+are already checked out alongside this repository.
+
+```bash
+git clone git@github.com:projects-initiatives/health-monitoring-mock-services.git ../health-monitoring-mock-services
+(cd ../health-monitoring-mock-services && mvn install -pl chaos-module -DskipTests)
+```
+
+Run each command in a separate terminal, waiting for each service to start
+before the next one. Start City (8083), then Weather (8082), then Flight (8081).
+
+```bash
+(cd ../health-monitoring-mock-services/city-service && \
+  mvn quarkus:dev -Ddebug=false -Dquarkus.http.host=127.0.0.1 \
+    -Dchaos.schedule.enabled=false)
+```
+
+```bash
+(cd ../health-monitoring-mock-services/weather-service && \
+  mvn quarkus:dev -Ddebug=false -Dquarkus.http.host=127.0.0.1 \
+    -Dchaos.schedule.enabled=false)
+```
+
+```bash
+(cd ../health-monitoring-mock-services/flight-service && \
+  mvn quarkus:dev -Ddebug=false -Dquarkus.http.host=127.0.0.1 \
+    -Dchaos.schedule.enabled=false -Dflight.mock-data=true -Dflight.max-per-poll=1)
+```
+
+Return to [Quick Start](../README.md#quick-start) to build and run the monitor.
+City may briefly report `METRIC_NOT_FOUND` until it exposes its first counter sample.
+Wait for the next poll and click **Refresh now**.
+
+### Test a fault
+
+Open [the dashboard](http://127.0.0.1:8080/) with both filters at their defaults.
+Run these commands one at a time. Wait at least three seconds after each change
+and click **Refresh now**. With zero errors, one active fault triggers AMBER on Flight, two trigger
+RED. The last command clears both faults.
+
+```bash
+curl -fsS -X POST 'http://127.0.0.1:8081/chaos/LATENCY?duration=180s&value=50'
+curl -fsS -X POST 'http://127.0.0.1:8081/chaos/ERRORS?duration=180s&value=0.01'
+curl -fsS -X POST http://127.0.0.1:8081/chaos/reset
+```
 
 ## Implementation
 
@@ -28,6 +83,15 @@ The existing `services.yaml` is unchanged. For a local three-target example use 
 - Quarkus SmallRye Health is already included in the repository POM. No target-dependent health bean is added, so monitored target failures do not set the monitor's own health status.
 
 Configuration changes take effect after restart. Latest snapshots are stored in memory only. Logs contain IDs, aggregate statuses and error categories, not request headers, response bodies or exception details.
+
+## MVP limitations
+
+- Restarting clears snapshots. There is no history or live configuration reload.
+- Counter and Gauge thresholds use absolute values from a single finite sample
+  per exact name. Rates, label selection and aggregation are unsupported.
+- Missing samples, pending results or an empty selection can give an undetermined
+  status (`null`). A selected red condition takes precedence.
+- Log-pattern monitoring (CFG-08) is outside the MVP.
 
 ## Tests
 
