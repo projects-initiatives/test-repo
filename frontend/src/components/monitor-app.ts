@@ -5,6 +5,7 @@ import { DEFAULT_MONITOR_FILTERS, type MonitorFilters, type MonitorSnapshot } fr
 import { monitorHeader, serviceList } from './dashboard';
 import { dashboardStyles } from './dashboard-styles';
 
+const REQUEST_TIMEOUT_MS = 10_000;
 const REFRESH_MS = 30_000;
 
 @customElement('monitor-app')
@@ -32,6 +33,15 @@ export class MonitorApp extends LitElement {
     super.disconnectedCallback();
   }
 
+  private finishRefresh(failure = '') {
+    window.clearTimeout(this.timer);
+    this.request = undefined;
+    this.loading = false;
+    this.failure = failure;
+    if (failure && this.snapshot) this.filters = this.snapshot.appliedFilters;
+    this.timer = window.setTimeout(this.refresh, REFRESH_MS);
+  }
+
   private refresh = async (changes: Partial<MonitorFilters> = {}) => {
     const filters = { ...this.filters, ...changes };
     window.clearTimeout(this.timer);
@@ -41,6 +51,11 @@ export class MonitorApp extends LitElement {
     this.filters = filters;
     this.loading = true;
     this.failure = '';
+    // A single timer alternates between the request deadline and the next refresh.
+    this.timer = window.setTimeout(() => {
+      request.abort();
+      this.finishRefresh(`Request timed out after ${REQUEST_TIMEOUT_MS / 1000} seconds.`);
+    }, REQUEST_TIMEOUT_MS);
     try {
       const snapshot = await this.dataSource.getSnapshot(filters, request.signal);
       if (request.signal.aborted) return;
@@ -49,16 +64,11 @@ export class MonitorApp extends LitElement {
       if (!snapshot.services.some(service => service.id === this.selectedId)) {
         this.selectedId = undefined;
       }
+      this.finishRefresh();
     } catch (error) {
       if (request.signal.aborted) return;
-      this.failure = error instanceof MonitorApiError && error.code === 'HTTP_ERROR'
-        ? error.message : 'Could not refresh services.';
-      if (this.snapshot) this.filters = this.snapshot.appliedFilters;
-    } finally {
-      if (!request.signal.aborted) {
-        this.loading = false;
-        this.timer = window.setTimeout(this.refresh, REFRESH_MS);
-      }
+      this.finishRefresh(error instanceof MonitorApiError && error.code === 'HTTP_ERROR'
+        ? error.message : 'Could not refresh services.');
     }
   };
 

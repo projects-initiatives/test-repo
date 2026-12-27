@@ -132,3 +132,90 @@ it('renders excluded metrics and undetermined services from the HTTP contract', 
   expect(root.querySelector('article')?.textContent).toContain('Waiting for the first poll.');
   expect(rows()[1].querySelector('time')).toBeNull();
 });
+
+it('renders samples and every threshold without rounding away significant digits', async () => {
+  const values = [
+    [0, '0'], [0.00001, '0.00001'], [-0.00001, '-0.00001'], [1234.5, '1,234.5'],
+    [1.0000000000000002, '1.0000000000000002'], [Number.MIN_VALUE, '5e-324'],
+    [-1.25e-20, '-1.25e-20'], [Number.MAX_VALUE, '1.7976931348623157e+308'],
+  ] as const;
+  const payload = structuredClone(filtered);
+  const flight = payload.services[0];
+  const metric = flight.metrics[0];
+  flight.metrics = values.map(([value], i) => ({
+    ...metric, id: String(i), value,
+    thresholds: [{ operator: '>=', value }, { operator: '<', value: 10000 }],
+  }));
+  const { root, app, rows } = mount(new HttpMonitorApi('/api', async () => Response.json(payload)));
+  await vi.waitFor(() => expect(rows()).toHaveLength(2));
+  rows()[0].click();
+  await app.updateComplete;
+  const metrics = root.querySelectorAll<HTMLTableRowElement>('table[aria-label="Watched metrics"] tbody tr');
+  expect(metrics).toHaveLength(values.length);
+  values.forEach(([, display], i) => {
+    expect(metrics[i].cells[2].textContent).toBe(display + ' errors');
+    expect(metrics[i].cells[3].textContent).toBe('>= ' + display + ' errors or < 10,000 errors');
+  });
+});
+
+it('shows a dash for a missing metric sample, distinct from a measured zero', async () => {
+  const { root, app, rows } = mount(new HttpMonitorApi('/api', async () => Response.json(incomplete)));
+  await vi.waitFor(() => expect(rows()).toHaveLength(2));
+  rows()[0].click();
+  await app.updateComplete;
+  const values = root.querySelectorAll('table[aria-label="Watched metrics"] tbody td:nth-child(3)');
+  expect(values[1].textContent).toBe('—');
+});
+
+it('aborts a stalled HTTP refresh, keeps the last view and retries automatically once', async () => {
+  vi.useFakeTimers();
+  const fetchFn = vi.fn<typeof fetch>()
+    .mockResolvedValueOnce(Response.json(filtered))
+    .mockImplementationOnce((_, init) => new Promise((_, reject) => {
+      init!.signal!.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')));
+    }))
+    .mockResolvedValueOnce(Response.json(filtered));
+  const { root, rows } = mount(new HttpMonitorApi('/api', fetchFn));
+  await vi.advanceTimersByTimeAsync(0);
+  rows()[0].click();
+  const refresh = root.querySelector<HTMLButtonElement>('.refresh')!;
+  const refreshed = () => root.querySelector('header time')?.getAttribute('datetime');
+  const before = refreshed();
+  refresh.click();
+  const signal = fetchFn.mock.calls[1][1]!.signal!;
+  await vi.advanceTimersByTimeAsync(9_999);
+  expect(refresh.disabled).toBe(true);
+  expect(signal.aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(signal.aborted).toBe(true);
+  expect(root.querySelector('[role=alert]')?.textContent).toContain('timed out');
+  expect(refresh.disabled).toBe(false);
+  expect(refreshed()).toBe(before);
+  expect(root.querySelector('h2')?.textContent).toBe('Flight Service');
+  expect(root.querySelectorAll('select')[1].value).toBe('red');
+  await vi.advanceTimersByTimeAsync(29_999);
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(fetchFn).toHaveBeenCalledTimes(3);
+  expect(fetchFn.mock.calls[2][0]).toBe('/api/v1/services?healthType=all&criticality=red');
+  expect(root.querySelector('[role=alert]')).toBeNull();
+  expect(refreshed()).not.toBe(before);
+});
+
+it('allows a manual retry on first-load timeout and ignores a late completion', async () => {
+  vi.useFakeTimers();
+  let resolveLate!: (response: Response) => void;
+  const fetchFn = vi.fn<typeof fetch>()
+    .mockImplementationOnce(() => new Promise<Response>(resolve => { resolveLate = resolve; }))
+    .mockResolvedValueOnce(Response.json(filtered));
+  const { root, rows } = mount(new HttpMonitorApi('/api', fetchFn));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(root.querySelector('[role=alert]')?.textContent).toContain('timed out');
+  root.querySelector<HTMLButtonElement>('.refresh')!.click();
+  await vi.advanceTimersByTimeAsync(0);
+  resolveLate(Response.json(incomplete));
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(rows()[0].textContent).toContain('GREEN');
+  expect(root.querySelector('[role=alert]')).toBeNull();
+  expect(fetchFn).toHaveBeenCalledTimes(2);
+});

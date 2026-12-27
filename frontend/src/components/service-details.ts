@@ -16,17 +16,24 @@ export function timestamp(value: string | null) {
     ${date.toLocaleTimeString('en-GB')}</time>`;
 }
 
-const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 });
+// 17 significant digits preserve the original JavaScript number on a round trip.
+const numberFormat = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 17 });
+
+function formatNumber(value: number) {
+  const magnitude = Math.abs(value);
+  if (magnitude >= 1e16 || (magnitude > 0 && magnitude < 1e-6)) return value.toExponential();
+  return numberFormat.format(value);
+}
 
 function metricValue({ formattedValue, value, unit }: WatchedMetricResult) {
-  const display = formattedValue ?? (value == null ? undefined : numberFormat.format(value));
+  const display = formattedValue ?? (value == null ? undefined : formatNumber(value));
   if (!display) return '—';
   return unit && !display.endsWith(unit) ? `${display} ${unit}` : display;
 }
 
 function thresholds(metric: WatchedMetricResult) {
   return metric.thresholds.map(limit => limit.formatted ??
-    [limit.operator, numberFormat.format(limit.value), limit.unit ?? metric.unit].filter(part => part != null).join(' ')
+    [limit.operator, formatNumber(limit.value), limit.unit ?? metric.unit].filter(part => part != null).join(' ')
   ).join(' or ');
 }
 
