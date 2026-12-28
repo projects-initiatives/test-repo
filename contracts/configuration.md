@@ -1,7 +1,7 @@
 # Monitoring configuration for the MVP
 
 This is the input contract for ARCH-04 and CFG-01–07. [services.yaml](../services.yaml)
-is a complete example for the flight mock on port 8081. The loader belongs to Monitoring.
+configures Flight (8081), Weather (8082) and City (8083). The loader belongs to Monitoring.
 
 ## File selection and validation
 
@@ -28,6 +28,26 @@ All names and enum values are case-sensitive. Strings must be nonblank. IDs are 
 matching `^[A-Za-z0-9._-]+$`. Durations are positive whole seconds written as strings
 such as `10s` (digits followed by lowercase `s`, fitting a Java duration in seconds).
 Defaults apply only to omitted fields.
+
+## Docker
+
+The image copies the root `services.yaml` to `/config/services.yaml` at build time.
+Rebuild after changing the bundled file. Keep private YAML outside the build context.
+To replace the bundled configuration at runtime on Linux, mount a file readable
+by UID 10001. On Fedora, `:ro,Z` gives the file a private SELinux label.
+
+```bash
+docker run --rm --network host -v "$PWD/services.yaml:/config/services.yaml:ro,Z" health-monitor
+```
+
+Recreate the container after editing a mounted file. For another mount destination,
+set `MONITOR_CONFIG_FILE` to the corresponding container path. Invalid files still
+prevent startup. The image binds Quarkus to loopback. For bridge networking,
+use targets reachable from the container and publish the dashboard locally:
+
+```bash
+docker run --rm -p 127.0.0.1:8080:8080 -e QUARKUS_HTTP_HOST=0.0.0.0 health-monitor
+```
 
 ## Services and checks
 

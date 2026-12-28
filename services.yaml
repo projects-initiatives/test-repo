@@ -1,44 +1,105 @@
+# Linux demo targets. Rebuild the Docker image after editing this file.
+# Counters are cumulative since service startup. One active fault warns, two escalate.
 monitor:
-  defaultInterval: 30s
-
   services:
     - id: flight-service
       name: Flight Service
-      baseUrl: http://localhost
+      baseUrl: http://127.0.0.1
       port: 8081
-      interval: 10s
-
+      interval: 3s
       connection:
-        timeout: 5s
-        tlsVerify: true
-
+        timeout: 2s
       healthEndpoints:
-        - type: startup
-          path: /q/health/started
-
-        - type: readiness
-          path: /q/health/ready
-
-        - type: liveness
-          path: /q/health/live
-
+        - {type: startup, path: /q/health/started}
+        - {type: readiness, path: /q/health/ready}
+        - {type: liveness, path: /q/health/live}
       metrics:
-        - id: flight-errors
+        - id: failures
           name: flight_api_errors_total
-          unit: errors
-          endpoint: /q/metrics
           type: Counter
+          unit: events
+          endpoint: /q/metrics
           criticality: amber
-          thresholds:
-            - operator: ">="
-              value: 10
-
-        - id: active-faults
+          thresholds: [{operator: ">=", value: 1}]
+        - id: faults-amber
           name: chaos_active_faults
+          type: Gauge
           unit: faults
           endpoint: /q/metrics
+          criticality: amber
+          thresholds: [{operator: ">=", value: 1}]
+        - id: faults-red
+          name: chaos_active_faults
           type: Gauge
+          unit: faults
+          endpoint: /q/metrics
           criticality: red
-          thresholds:
-            - operator: ">="
-              value: 1
+          thresholds: [{operator: ">=", value: 2}]
+
+    - id: weather-service
+      name: Weather Service
+      baseUrl: http://127.0.0.1
+      port: 8082
+      interval: 4s
+      connection:
+        timeout: 2s
+      healthEndpoints:
+        - {type: startup, path: /q/health/started}
+        - {type: readiness, path: /q/health/ready}
+        - {type: liveness, path: /q/health/live}
+      metrics:
+        - id: failures
+          name: weather_events_dropped_total
+          type: Counter
+          unit: events
+          endpoint: /q/metrics
+          criticality: amber
+          thresholds: [{operator: ">=", value: 1}]
+        - id: faults-amber
+          name: chaos_active_faults
+          type: Gauge
+          unit: faults
+          endpoint: /q/metrics
+          criticality: amber
+          thresholds: [{operator: ">=", value: 1}]
+        - id: faults-red
+          name: chaos_active_faults
+          type: Gauge
+          unit: faults
+          endpoint: /q/metrics
+          criticality: red
+          thresholds: [{operator: ">=", value: 2}]
+
+    - id: city-service
+      name: City Service
+      baseUrl: http://127.0.0.1
+      port: 8083
+      interval: 5s
+      connection:
+        timeout: 2s
+      healthEndpoints:
+        - {type: startup, path: /q/health/started}
+        - {type: readiness, path: /q/health/ready}
+        - {type: liveness, path: /q/health/live}
+      metrics:
+        - id: failures
+          name: city_records_failed_total
+          type: Counter
+          unit: events
+          endpoint: /q/metrics
+          criticality: amber
+          thresholds: [{operator: ">=", value: 1}]
+        - id: faults-amber
+          name: chaos_active_faults
+          type: Gauge
+          unit: faults
+          endpoint: /q/metrics
+          criticality: amber
+          thresholds: [{operator: ">=", value: 1}]
+        - id: faults-red
+          name: chaos_active_faults
+          type: Gauge
+          unit: faults
+          endpoint: /q/metrics
+          criticality: red
+          thresholds: [{operator: ">=", value: 2}]

@@ -1,5 +1,6 @@
 # Only send the inputs used by the production build.
 **
+!services.yaml
 !frontend/package.json
 !frontend/package-lock.json
 !frontend/index.html

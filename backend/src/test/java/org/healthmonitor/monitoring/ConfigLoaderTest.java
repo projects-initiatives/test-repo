@@ -12,13 +12,26 @@ class ConfigLoaderTest {
         return ConfigLoader.load(file, name -> name.equals("TOKEN") ? "secret-value" : null);
     }
     @Test void sampleAndDefaults() throws Exception {
-        var config = ConfigLoader.load(Path.of("..","services.yaml"));
+        var config = ConfigLoader.load(Path.of("..","services-mocks.yaml"));
         var flight = config.services().getFirst();
         assertEquals("http://localhost:8081",flight.origin().toString());
         assertEquals(10,flight.intervalSeconds());
         assertEquals(3,flight.checks().size());
         assertEquals("flight-errors",flight.metrics().getFirst().id());
         assertTrue(parse("monitor: {services: []}").services().isEmpty());
+    }
+    @Test void ibmDemoTargets() {
+        var services = ConfigLoader.load(Path.of("..", "services-ibm-test.yaml")).services();
+        var ids = java.util.List.of("flight-service", "weather-service", "city-service");
+        assertEquals(ids, services.stream().map(MonitorConfig.Service::id).toList());
+        for (int i = 0; i < services.size(); i++) {
+            var service = services.get(i);
+            assertEquals("http://127.0.0.1:" + (8081 + i), service.origin().toString());
+            assertEquals(3 + i, service.intervalSeconds());
+            assertEquals(2, service.connection().timeoutSeconds());
+            assertEquals(3, service.checks().size());
+            assertEquals(3, service.metrics().size());
+        }
     }
     private static final String VALID = """
             monitor:
